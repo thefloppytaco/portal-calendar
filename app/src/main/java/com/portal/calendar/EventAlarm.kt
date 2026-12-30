@@ -83,7 +83,7 @@ object EventAlarm {
     fun arm(ctx: Context) {
         val now = System.currentTimeMillis()
         val next = if (!isEnabled(ctx)) null else EventAlarmPlan.next(
-            EventAlarmSettings.load(ctx).items(ctx, events ?: return, now),
+            EventAlarmSources(ctx, EventAlarmSettings.load(ctx), now).items(events ?: return),
             prefs(ctx).getLong(PREF_LAST, 0), now)
         armed = next
         val am = ctx.getSystemService(AlarmManager::class.java)

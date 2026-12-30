@@ -191,9 +191,7 @@ object Chores {
             "setAlarm" -> { // "HH:mm" to ring at then unless it's already done, "" for none
                 val id = action.getString("choreId")
                 val key = if (action.getString("edge") == "Start") "alarmStart" else "alarmEnd"
-                val time = action.getString("time")
-                if (time.isNotEmpty() && EventAlarmPlan.minutes(time) == null)
-                    throw IllegalArgumentException("that isn't a valid time")
+                val time = EventAlarmPlan.checkTime(action.getString("time"))
                 Data.mutate(ctx, FILE) { arr ->
                     for (i in 0 until arr.length()) {
                         val c = arr.getJSONObject(i)

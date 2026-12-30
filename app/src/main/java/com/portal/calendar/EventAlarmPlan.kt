@@ -51,6 +51,12 @@ object EventAlarmPlan {
         return m.groupValues[1].toInt() * 60 + m.groupValues[2].toInt()
     }
 
+    /** [hhmm] if it's a time or empty (no ring); otherwise an error for the setup page. */
+    fun checkTime(hhmm: String): String {
+        if (hhmm.isNotEmpty() && minutes(hhmm) == null) throw IllegalArgumentException("that isn't a valid time")
+        return hhmm
+    }
+
     /** [minutes] after midnight, by the clock, on each of the 8 days from [now]'s. */
     fun daily(minutes: Int, now: Long, tz: TimeZone = TimeZone.getDefault()): List<Calendar> =
         (0..7).map { day ->
