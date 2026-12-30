@@ -11,9 +11,22 @@ object EventAlarmPlan {
      */
     const val GRACE_MS = 2 * 60_000L
 
-    /** One thing to ring for: an event, a chore, or a routine. */
-    data class Item(val at: Long, val title: String)
-    data class Ring(val at: Long, val titles: List<String>)
+    /** What an alarm is for, in the order the alarm screen lists them. */
+    enum class Kind(val heading: String) {
+        TEST(""), CALENDAR("📅 Calendar"), CHORE("⭐ Chores"), ROUTINE("✅ Routines")
+    }
+
+    /** One line on the alarm screen. [encoded] is how it travels in an Intent. */
+    data class Due(val kind: Kind, val title: String) {
+        val encoded get() = "${kind.name}:$title"
+
+        companion object {
+            fun decode(s: String) = Due(Kind.valueOf(s.substringBefore(':')), s.substringAfter(':'))
+        }
+    }
+
+    data class Item(val at: Long, val due: Due)
+    data class Ring(val at: Long, val due: List<Due>)
 
     /**
      * The earliest moment still to ring, with everything due at that moment. [lastRung] is
@@ -25,12 +38,12 @@ object EventAlarmPlan {
         val due = items.filter { it.at > after }
         val at = due.minOfOrNull { it.at } ?: return null
         // The same event is often on several family members' calendars: name it once.
-        return Ring(at, due.filter { it.at == at }.map { it.title }.distinct())
+        return Ring(at, due.filter { it.at == at }.map { it.due }.distinct())
     }
 
     /** Timed events on calendars not in [offCalendars]. All-day events never ring. */
     fun events(events: List<EventInstance>, offCalendars: Set<String>): List<Item> =
-        events.filter { !it.allDay && it.feedName !in offCalendars }.map { Item(it.start, it.title) }
+        events.filter { !it.allDay && it.feedName !in offCalendars }.map { Item(it.start, Due(Kind.CALENDAR, it.title)) }
 
     /** "HH:mm" as minutes after midnight, or null if it isn't a time. */
     fun minutes(hhmm: String): Int? {

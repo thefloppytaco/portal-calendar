@@ -26,7 +26,7 @@ import org.json.JSONObject
  */
 object EventAlarm {
     const val EXTRA_AT = "at"
-    const val EXTRA_TITLES = "titles"
+    const val EXTRA_DUE = "due"
 
     private const val PREF_ON = "event_alarm"
     private const val PREF_LAST = "event_alarm_last"
@@ -90,7 +90,7 @@ object EventAlarm {
         val ring = PendingIntent.getForegroundService(ctx, 1,
             Intent(ctx, EventAlarmService::class.java)
                 .putExtra(EXTRA_AT, next?.at ?: 0L)
-                .putExtra(EXTRA_TITLES, next?.titles.orEmpty().toTypedArray()),
+                .putExtra(EXTRA_DUE, next?.due.orEmpty().map { it.encoded }.toTypedArray()),
             PendingIntent.FLAG_UPDATE_CURRENT)
         if (next == null) am.cancel(ring)
         else am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.at, ring)
@@ -126,7 +126,7 @@ object EventAlarm {
         val o = JSONObject().put("enabled", isEnabled(ctx)).put("ringing", EventAlarmService.ringing)
             .put("needsPermission", needsPermission(ctx))
             .put("settings", EventAlarmSettings.load(ctx).json(ctx))
-        armed?.let { o.put("nextAt", it.at).put("nextTitle", it.titles.joinToString(", ")) }
+        armed?.let { o.put("nextAt", it.at).put("nextTitle", it.due.joinToString(", ") { d -> d.title }) }
         return o.toString()
     }
 

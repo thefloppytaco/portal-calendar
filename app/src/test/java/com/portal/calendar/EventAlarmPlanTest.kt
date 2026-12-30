@@ -14,12 +14,14 @@ class EventAlarmPlanTest {
     private fun ev(start: Long, title: String = "e", allDay: Boolean = false, feed: String = "feed") =
         EventInstance(start, start + 30 * min, allDay, title, null, feed, 0)
 
+    private fun event(title: String) = EventAlarmPlan.Due(EventAlarmPlan.Kind.CALENDAR, title)
+
     private fun next(events: List<EventInstance>, lastRung: Long, now: Long) =
         EventAlarmPlan.next(EventAlarmPlan.events(events, emptySet()), lastRung, now)
 
     @Test fun `picks the earliest upcoming start`() {
         val r = next(listOf(ev(now + 9 * min, "b"), ev(now + 5 * min, "a")), 0, now)
-        assertEquals(EventAlarmPlan.Ring(now + 5 * min, listOf("a")), r)
+        assertEquals(EventAlarmPlan.Ring(now + 5 * min, listOf(event("a"))), r)
     }
 
     @Test fun `all-day events never ring`() =
@@ -28,12 +30,12 @@ class EventAlarmPlanTest {
     @Test fun `events starting together ring once, each named once`() {
         val at = now + min
         val r = next(listOf(ev(at, "a"), ev(at, "a"), ev(at, "b")), 0, now)
-        assertEquals(listOf("a", "b"), r!!.titles)
+        assertEquals(listOf("a", "b"), r!!.due.map { it.title })
     }
 
     @Test fun `a start that already rang is skipped`() {
         val r = next(listOf(ev(now, "rang"), ev(now + min, "next")), now, now)
-        assertEquals(listOf("next"), r!!.titles)
+        assertEquals(listOf("next"), r!!.due.map { it.title })
     }
 
     @Test fun `a start missed moments ago still rings, an old one does not`() {
@@ -46,7 +48,12 @@ class EventAlarmPlanTest {
 
     @Test fun `a calendar switched off stays quiet`() {
         val items = EventAlarmPlan.events(listOf(ev(now, "a", feed = "Work"), ev(now, "b", feed = "Family")), setOf("Work"))
-        assertEquals(listOf("b"), items.map { it.title })
+        assertEquals(listOf("b"), items.map { it.due.title })
+    }
+
+    @Test fun `a title with colons survives the trip through an Intent`() {
+        val due = EventAlarmPlan.Due(EventAlarmPlan.Kind.CHORE, "Start: Bins: green · Ann")
+        assertEquals(due, EventAlarmPlan.Due.decode(due.encoded))
     }
 
     @Test fun `reads times and rejects anything else`() {

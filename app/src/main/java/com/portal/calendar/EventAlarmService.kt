@@ -33,11 +33,11 @@ class EventAlarmService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val at = intent?.getLongExtra(EventAlarm.EXTRA_AT, 0) ?: 0
-        val names = intent?.getStringArrayExtra(EventAlarm.EXTRA_TITLES).orEmpty().toList()
+        val new = intent?.getStringArrayExtra(EventAlarm.EXTRA_DUE).orEmpty().map(EventAlarmPlan.Due::decode)
         val redelivered = flags and START_FLAG_REDELIVERY != 0 // killed mid-ring: carry on
         val test = intent?.getBooleanExtra(EXTRA_TEST, false) == true
         if (test || EventAlarm.claim(this, at) || (redelivered && EventAlarm.isEnabled(this))) {
-            titles = (titles + names).distinct()
+            due = (due + new).distinct()
             ring()
         }
         // Required within seconds of startForegroundService, even if there's nothing to ring.
@@ -73,7 +73,7 @@ class EventAlarmService : Service() {
         lock?.release()
         lock = null
         ringing = false
-        titles = emptyList()
+        due = emptyList()
         listener?.invoke()
         super.onDestroy()
     }
@@ -84,7 +84,7 @@ class EventAlarmService : Service() {
             NotificationChannel(CHANNEL, "Event alarm", NotificationManager.IMPORTANCE_LOW))
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle(titles.joinToString(", ").ifEmpty { "Event alarm" })
+            .setContentTitle(due.joinToString(", ") { it.title }.ifEmpty { "Event alarm" })
             .setContentIntent(PendingIntent.getActivity(this, 2,
                 EventAlarmActivity.intent(this), PendingIntent.FLAG_UPDATE_CURRENT))
             .build()
@@ -125,8 +125,8 @@ class EventAlarmService : Service() {
 
         @Volatile var ringing = false
             private set
-        /** Events being announced; main thread only. */
-        var titles: List<String> = emptyList()
+        /** What is being announced; main thread only. */
+        var due: List<EventAlarmPlan.Due> = emptyList()
             private set
         /** The Stop screen, told when the ring starts, gains an event, or ends. */
         var listener: (() -> Unit)? = null
@@ -134,7 +134,8 @@ class EventAlarmService : Service() {
         fun test(ctx: Context) {
             ctx.startForegroundService(Intent(ctx, EventAlarmService::class.java)
                 .putExtra(EXTRA_TEST, true)
-                .putExtra(EventAlarm.EXTRA_TITLES, arrayOf("Test alarm")))
+                .putExtra(EventAlarm.EXTRA_DUE,
+                    arrayOf(EventAlarmPlan.Due(EventAlarmPlan.Kind.TEST, "Test alarm").encoded)))
         }
 
         fun stop(ctx: Context) {

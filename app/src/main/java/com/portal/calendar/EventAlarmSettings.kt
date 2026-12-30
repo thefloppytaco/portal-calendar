@@ -38,7 +38,8 @@ class EventAlarmSettings private constructor(private val o: JSONObject) {
                     val who = names[c.optString("memberId")]
                     val title = "$label: ${c.optString("title")}" + if (who != null) " · $who" else ""
                     for (day in EventAlarmPlan.daily(minutes, now))
-                        if (c.isDue(day, now, Chores::isDueOn)) out.add(EventAlarmPlan.Item(day.timeInMillis, title))
+                        if (c.isDue(day, now, Chores::isDueOn)) out.add(EventAlarmPlan.Item(day.timeInMillis,
+                            EventAlarmPlan.Due(EventAlarmPlan.Kind.CHORE, title)))
                 }
         if (routines && store.featureEnabled("routines", default = false)) {
             val items = due(JSONObject(Routines.statusJson(ctx)), "items")
@@ -49,8 +50,10 @@ class EventAlarmSettings private constructor(private val o: JSONObject) {
                         it.isDue(day, now, Routines::isDueOn) }
                     if (left.isEmpty()) continue
                     val who = left.mapNotNull { names[it.optString("memberId")] }.distinct()
-                    out.add(EventAlarmPlan.Item(day.timeInMillis, "$label: $section routine" +
-                        if (who.isEmpty()) "" else " · " + who.joinToString(", ")))
+                    val title = "$label: $section routine" +
+                        if (who.isEmpty()) "" else " · " + who.joinToString(", ")
+                    out.add(EventAlarmPlan.Item(day.timeInMillis,
+                        EventAlarmPlan.Due(EventAlarmPlan.Kind.ROUTINE, title)))
                 }
             }
         }

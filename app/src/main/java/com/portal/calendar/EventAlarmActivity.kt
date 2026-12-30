@@ -7,24 +7,24 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.text.TextUtils
 import android.text.format.DateFormat
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import java.util.Date
 
-/** Full-screen name of what is due, with one big Stop button. */
+/** Full-screen list of what is due, grouped by kind, with one big Stop button for all of it. */
 class EventAlarmActivity : Activity() {
 
-    private lateinit var title: TextView
+    private lateinit var list: LinearLayout
     private lateinit var clock: TextView
     private val onChange: () -> Unit = {
         if (EventAlarmService.ringing) {
-            title.text = EventAlarmService.titles.joinToString("\n")
+            showDue()
             clock.text = DateFormat.getTimeFormat(this).format(Date())
         } else finish()
     }
@@ -59,30 +59,47 @@ class EventAlarmActivity : Activity() {
     /** Only Stop ends the alarm. */
     override fun onBackPressed() {}
 
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun line(string: String, size: Float) = TextView(this).apply {
+        text = string
+        textSize = size
+        setTextColor(Color.WHITE)
+        gravity = Gravity.CENTER
+    }
+
+    private fun showDue() {
+        list.removeAllViews()
+        for ((kind, items) in EventAlarmService.due.groupBy { it.kind }.toSortedMap()) {
+            if (kind.heading.isNotEmpty())
+                list.addView(line(kind.heading, 22f).apply { setPadding(0, dp(20), 0, 0) })
+            for (item in items) list.addView(line(item.title, 40f).apply {
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setPadding(0, dp(4), 0, dp(4))
+            })
+        }
+    }
+
     private fun buildUi(): View {
-        fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_HORIZONTAL
             setBackgroundColor(Palette.ACCENT)
-            setPadding(dp(40), dp(40), dp(40), dp(40))
+            setPadding(dp(40), dp(32), dp(40), dp(40))
         }
-        clock = TextView(this).apply {
-            textSize = 24f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-        }
+        clock = line("", 24f)
         col.addView(clock)
-        title = TextView(this).apply {
-            textSize = 48f
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setTextColor(Color.WHITE)
+        list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            maxLines = 5
-            ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, dp(12), 0, dp(40))
         }
-        col.addView(title)
+        // The list scrolls in whatever room Stop leaves, so Stop is always on screen.
+        col.addView(ScrollView(this).apply {
+            isFillViewport = true
+            isScrollbarFadingEnabled = false // shows there is more below
+            addView(list)
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+            .apply { setMargins(0, dp(8), 0, dp(24)) })
         val stop = Button(this).apply {
             text = "Stop"
             isAllCaps = false
