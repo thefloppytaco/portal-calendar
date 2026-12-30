@@ -1,0 +1,147 @@
+package com.portal.calendar
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+import android.provider.Settings
+import org.json.JSONObject
+
+/**
+ * Optional alarm that sounds when a timed event starts and keeps going until someone
+ * stops it. Off by default, and per Portal (see FamilySync.LOCAL_PREFS).
+ *
+ * Only the next start time is armed; each sync and each ring re-arms it. The system alarm
+ * starts [EventAlarmService], which plays the sound and shows [EventAlarmActivity].
+ *
+ * The board syncs only while it's open, so [EventAlarmReceiver] syncs when it isn't.
+ */
+object EventAlarm {
+    const val EXTRA_AT = "at"
+    const val EXTRA_TITLES = "titles"
+
+    private const val PREF_ON = "event_alarm"
+    private const val PREF_LAST = "event_alarm_last"
+
+    private val main = Handler(Looper.getMainLooper())
+
+    /** Events from the latest sync; null until this process has synced once. */
+    private var events: List<EventInstance>? = null
+    @Volatile private var armed: EventAlarmPlan.Ring? = null
+
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("config", Context.MODE_PRIVATE)
+
+    fun isEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean(PREF_ON, false)
+
+    fun setEnabled(ctx: Context, on: Boolean) {
+        if (on == isEnabled(ctx)) return
+        // Starting "last rung" at now keeps an event already under way from ringing at once.
+        prefs(ctx).edit().putBoolean(PREF_ON, on)
+            .putLong(PREF_LAST, System.currentTimeMillis()).commit()
+        main.post {
+            if (!on) EventAlarmService.stop(ctx)
+            init(ctx)
+            if (on && events == null) syncInBackground(ctx) else arm(ctx)
+        }
+    }
+
+    /** Starts or stops the background sync to match the setting. Called on every process start. */
+    fun init(ctx: Context) {
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        val tick = PendingIntent.getBroadcast(ctx, 0,
+            Intent(ctx, EventAlarmReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT)
+        if (isEnabled(ctx))
+            am.setInexactRepeating(AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                SystemClock.elapsedRealtime() + SYNC_MS, SYNC_MS, tick)
+        else am.cancel(tick)
+    }
+
+    /** Main thread, after every sync. */
+    fun onSynced(ctx: Context, all: List<EventInstance>) {
+        events = all
+        arm(ctx)
+    }
+
+    /** Main thread, when [at] starts ringing. False if it already rang, or alarms were turned off. */
+    fun claim(ctx: Context, at: Long): Boolean {
+        val p = prefs(ctx)
+        if (!isEnabled(ctx) || p.getLong(PREF_LAST, 0) == at) return false
+        p.edit().putLong(PREF_LAST, at).commit()
+        if (events == null) syncInBackground(ctx) else arm(ctx)
+        return true
+    }
+
+    private fun arm(ctx: Context) {
+        val next = if (!isEnabled(ctx)) null else EventAlarmPlan.next(
+            events ?: return, prefs(ctx).getLong(PREF_LAST, 0), System.currentTimeMillis())
+        armed = next
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        val ring = PendingIntent.getForegroundService(ctx, 1,
+            Intent(ctx, EventAlarmService::class.java)
+                .putExtra(EXTRA_AT, next?.at ?: 0L)
+                .putExtra(EXTRA_TITLES, next?.titles.orEmpty().toTypedArray()),
+            PendingIntent.FLAG_UPDATE_CURRENT)
+        if (next == null) am.cancel(ring)
+        else am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.at, ring)
+    }
+
+    /** Syncs without a board on screen; [onSynced] then arms the alarm. */
+    fun syncInBackground(ctx: Context, done: () -> Unit = {}) {
+        val lock = ctx.getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "portalcal:alarmSync")
+        lock.acquire(60_000)
+        App.instance.sync.requestSync { _, _ ->
+            if (lock.isHeld) lock.release()
+            done()
+        }
+    }
+
+    /**
+     * Android 10 stops an app opening its Stop screen over another app without "display over
+     * other apps". Android 9 has no such rule. The alarm sounds either way.
+     */
+    private fun needsPermission(ctx: Context) =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !Settings.canDrawOverlays(ctx)
+
+    /** Opens that permission on the Portal; works while the calendar is on screen. */
+    fun openPermission(ctx: Context) {
+        if (App.instance.activeBoard == null)
+            throw IllegalArgumentException("open the calendar on the Portal first, then try again")
+        ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    fun statusJson(ctx: Context): String {
+        val o = JSONObject().put("enabled", isEnabled(ctx)).put("ringing", EventAlarmService.ringing)
+            .put("needsPermission", needsPermission(ctx))
+        armed?.let { o.put("nextAt", it.at).put("nextTitle", it.titles.joinToString(", ")) }
+        return o.toString()
+    }
+
+    private const val SYNC_MS = AlarmManager.INTERVAL_FIFTEEN_MINUTES
+}
+
+/** Background sync: every 15 minutes, and after a reboot or app update (see [BootReceiver]). */
+class EventAlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) = run(this, context)
+
+    companion object {
+        fun run(receiver: BroadcastReceiver, ctx: Context) {
+            // An open board already syncs on its own timer.
+            if (!EventAlarm.isEnabled(ctx) || App.instance.activeBoard != null) return
+            val pending = receiver.goAsync()
+            val main = Handler(Looper.getMainLooper())
+            var finished = false
+            val finish = Runnable { if (!finished) { finished = true; pending.finish() } }
+            main.postDelayed(finish, 8_000) // a slow feed must not hold the broadcast open
+            EventAlarm.syncInBackground(ctx.applicationContext) { finish.run() }
+        }
+    }
+}

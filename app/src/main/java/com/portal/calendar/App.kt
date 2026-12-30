@@ -63,6 +63,7 @@ class App : Application() {
             addAction(Intent.ACTION_SCREEN_OFF)
         })
         if (Screensaver.isEnabled(this)) KeepAliveService.start(this)
+        EventAlarm.init(this)
         FamilySync.applyRole(this) // hub advertises / spoke discovers + polls
     }
 
@@ -121,7 +122,7 @@ class App : Application() {
         }
     }
 
-    private fun wake(reason: String) {
+    fun wake(reason: String) {
         @Suppress("DEPRECATION")
         getSystemService(PowerManager::class.java)?.newWakeLock(
             PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,

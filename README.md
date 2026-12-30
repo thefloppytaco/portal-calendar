@@ -47,6 +47,11 @@ other in step over Wi-Fi — no account, no cloud.
   with your own OAuth client), so changes sync to everyone's phones natively. (Remove
   shows only for events on a connected account; a deleted event stays hidden on the
   board even while a slow secret-iCal feed catches up.)
+- **Event alarm (optional)** — sounds when a timed event starts and keeps going until
+  someone taps **Stop**, on the Portal or the setup page. It works with the board closed
+  too. All-day events stay quiet. Off by default; turn it on per Portal in Settings.
+  On Android 10 Portals, Settings also asks for "display over other apps", so the Stop
+  button can appear while another app or the screensaver is showing.
 - **Weather** — free Open-Meteo forecasts: current conditions in the sidebar, daily
   highs in the week header, an hour-accurate forecast on each event.
 

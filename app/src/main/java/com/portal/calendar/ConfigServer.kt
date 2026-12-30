@@ -299,6 +299,18 @@ class ConfigServer(
             store.setChoreEffects(org.json.JSONObject(readBody(s)).getBoolean("enabled"))
             json("{\"enabled\":${store.choreEffects()}}")
         }
+        s.uri == "/api/eventalarm" && s.method == Method.GET ->
+            json(EventAlarm.statusJson(ctx))
+        s.uri == "/api/eventalarm" && s.method == Method.POST -> {
+            val o = org.json.JSONObject(readBody(s))
+            if (o.has("enabled")) EventAlarm.setEnabled(ctx, o.getBoolean("enabled"))
+            when (o.optString("action")) {
+                "test" -> EventAlarmService.test(ctx)
+                "stop" -> EventAlarmService.stop(ctx)
+                "permission" -> EventAlarm.openPermission(ctx)
+            }
+            json(EventAlarm.statusJson(ctx))
+        }
         s.uri == "/api/screensaver" && s.method == Method.GET ->
             json(Screensaver.statusJson(ctx))
         s.uri == "/api/screensaver" && s.method == Method.POST -> {

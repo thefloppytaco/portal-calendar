@@ -53,7 +53,7 @@ object FamilySync {
     private val LOCAL_PREFS = setOf(
         "sync_role", "sync_hub_manual", "sync_mirror_all", "sync_full_hash",
         "idle_mode", "idle_yield_min", "idle_takeover", "ui_scale", "orientation",
-        "orientation_swap")
+        "orientation_swap", "event_alarm", "event_alarm_last")
 
     private val pushExec = Executors.newSingleThreadExecutor()
     private val pullExec = Executors.newSingleThreadExecutor()
