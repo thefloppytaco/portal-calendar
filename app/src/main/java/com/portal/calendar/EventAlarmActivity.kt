@@ -8,20 +8,25 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.TextUtils
+import android.text.format.DateFormat
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import java.util.Date
 
 /** Full-screen name of what is due, with one big Stop button. */
 class EventAlarmActivity : Activity() {
 
     private lateinit var title: TextView
+    private lateinit var clock: TextView
     private val onChange: () -> Unit = {
-        if (EventAlarmService.ringing) title.text = EventAlarmService.titles.joinToString("\n")
-        else finish()
+        if (EventAlarmService.ringing) {
+            title.text = EventAlarmService.titles.joinToString("\n")
+            clock.text = DateFormat.getTimeFormat(this).format(Date())
+        } else finish()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,12 +67,12 @@ class EventAlarmActivity : Activity() {
             setBackgroundColor(Palette.ACCENT)
             setPadding(dp(40), dp(40), dp(40), dp(40))
         }
-        col.addView(TextView(this).apply {
-            text = "It's time for"
+        clock = TextView(this).apply {
             textSize = 24f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-        })
+        }
+        col.addView(clock)
         title = TextView(this).apply {
             textSize = 48f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)

@@ -66,8 +66,10 @@
   .alarmrow { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 15px; color: #333a45; }
   .alarmrow input { width: 20px; height: 20px; flex: none; margin: 0; }
   .alarmnote { font-size: 13px; color: #737983; margin: 0 0 10px 30px; }
-  .alarmnote label { display: flex; align-items: center; justify-content: space-between; max-width: 260px; font-size: 14px; }
-  .alarmnote input[type=time] { width: 120px; margin: 3px 0; padding: 6px 8px; }
+  .alarmtimes { display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px 8px; align-items: center; margin: 0 0 10px 30px; font-size: 13px; color: #737983; }
+  .alarmtimes input, .choretimes input { width: 100%; min-width: 0; margin: 0; padding: 6px; font-size: 14px; }
+  .choretimes { display: flex; gap: 10px; margin-top: 6px; font-size: 12px; color: #737983; }
+  .choretimes label { flex: 1; min-width: 0; max-width: 130px; margin: 0; font-size: 12px; }
 
   /* ----- setup wizard ----- */
   #wizard {
@@ -409,14 +411,11 @@
       <div style="font-weight:600;margin:16px 0 8px;">Calendars</div>
       <div id="alarmCals"></div>
       <div style="font-weight:600;margin:16px 0 8px;">Chores and routines</div>
-      <label class="alarmrow"><input type="checkbox" id="alarmChores" onchange="setAlarm({chores: this.checked})"> Chores not done by their alarm time</label>
+      <div class="alarmnote" style="margin-left:0;">Ring when it's time to start, when it should be done, or both: fill in the times you want and clear the rest. Anything already ticked off stays quiet.</div>
+      <label class="alarmrow"><input type="checkbox" id="alarmChores" onchange="setAlarm({chores: this.checked})"> Chores</label>
       <div id="alarmChoresNote" class="alarmnote"></div>
-      <label class="alarmrow"><input type="checkbox" id="alarmRoutines" onchange="setAlarm({routines: this.checked})"> Routines not finished by</label>
-      <div id="alarmTimes" class="alarmnote">
-        <label>Morning <input type="time" id="alarmMorning" onchange="setAlarm({morningTime: this.value})"></label>
-        <label>Afternoon <input type="time" id="alarmAfternoon" onchange="setAlarm({afternoonTime: this.value})"></label>
-        <label>Evening <input type="time" id="alarmEvening" onchange="setAlarm({eveningTime: this.value})"></label>
-      </div>
+      <label class="alarmrow"><input type="checkbox" id="alarmRoutines" onchange="setAlarm({routines: this.checked})"> Routines</label>
+      <div id="alarmTimes" class="alarmtimes"></div>
       <div id="alarmRoutinesNote" class="alarmnote"></div>
       <div id="alarmWho">
         <div style="font-weight:600;margin:16px 0 8px;">Whose chores and routines</div>
@@ -962,13 +961,14 @@ function applyAlarm(st){
   el('alarmMembers').innerHTML = boxes(s.members, 'who');
   el('alarmChores').checked = s.chores;
   el('alarmRoutines').checked = s.routines;
-  el('alarmChoresNote').textContent = s.choresTab ? 'Set a time next to each chore in the Chores tab.' : 'The Chores tab is off, so these stay quiet.';
+  el('alarmChoresNote').textContent = s.choresTab ? 'Set the times under each chore in the Chores tab.' : 'The Chores tab is off, so these stay quiet.';
   el('alarmRoutinesNote').textContent = s.routinesTab ? '' : 'The Routines tab is off, so these stay quiet.';
-  el('alarmTimes').style.display = s.routines ? 'block' : 'none';
+  el('alarmTimes').style.display = s.routines ? 'grid' : 'none';
+  el('alarmTimes').innerHTML = '<span></span><span>Start</span><span>Done by</span>' +
+    ['morning', 'afternoon', 'evening'].map(p => `<span>${p[0].toUpperCase() + p.slice(1)}</span>` +
+      ['Start', 'End'].map(e => `<input type="time" value="${esc(s[p + e])}" aria-label="${p} ${e === 'Start' ? 'start' : 'done by'}"
+        onchange="setAlarm({'${p + e}': this.value})">`).join('')).join('');
   el('alarmWho').style.display = (s.chores || s.routines) && s.members.length ? 'block' : 'none';
-  el('alarmMorning').value = s.morningTime;
-  el('alarmAfternoon').value = s.afternoonTime;
-  el('alarmEvening').value = s.eveningTime;
   document.getElementById('alarmNext').textContent = !st.enabled ? '' :
     st.nextAt ? 'Next: ' + st.nextTitle + ' — ' + new Date(st.nextAt).toLocaleString([],
       {weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}) :
@@ -1456,9 +1456,12 @@ function renderChores(){
       <div class="grow">
         <div class="cal-name">${esc(c.title)}</div>
         <div class="cal-url">${esc(memberName(c.memberId))} · ${esc(days)}</div>
+        <div class="choretimes" title="Alarm times. Turn on chore alarms in Settings.">
+          ${[['Start', 'Start'], ['End', 'Done by']].map(([edge, label]) => `<label>${label}
+            <input type="time" value="${esc(c['alarm' + edge] || '')}"
+              onchange="choreAct({action:'setAlarm',choreId:'${esc(c.id)}',edge:'${edge}',time:this.value})"></label>`).join('')}
+        </div>
       </div>
-      <input type="time" class="chorealarm" style="flex:none;width:104px;margin:0;padding:6px;font-size:14px;" value="${esc(c.alarm || '')}" title="Alarm time (turn on chore alarms in Settings)" aria-label="Alarm time for ${esc(c.title)}"
-             onchange="choreAct({action:'setAlarm',choreId:'${esc(c.id)}',time:this.value})">
       <button class="del" onclick="choreAct({action:'deleteChore',choreId:'${esc(c.id)}'})">✕</button>
     </div>`;
   }).join('') || '<div class="empty">No chores yet</div>';

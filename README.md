@@ -50,9 +50,9 @@ other in step over Wi-Fi — no account, no cloud.
 - **Event alarm (optional)** — sounds when a timed event starts and keeps going until
   someone taps **Stop**, on the Portal or the setup page, or a time limit you choose. It
   works with the board closed too. All-day events stay quiet. Pick which calendars ring,
-  and optionally **chores** (give each one a time) and **routines** (a time for morning,
-  afternoon and evening), for the family members you choose; those ring only if they
-  aren't done yet. Off by default; turn it on per Portal in Settings.
+  and optionally **chores** (times per chore) and **routines** (times for morning,
+  afternoon and evening), for the family members you choose. Those can ring when it's time
+  to start, when they should be done, or both, and stay quiet once ticked off. Off by default; turn it on per Portal in Settings.
   On Android 10 Portals, Settings also asks for "display over other apps", so the Stop
   button can appear while another app or the screensaver is showing.
 - **Weather** — free Open-Meteo forecasts: current conditions in the sidebar, daily

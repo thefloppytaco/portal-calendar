@@ -23,7 +23,8 @@ class EventAlarmSettings private constructor(private val o: JSONObject) {
     private fun strings(key: String): Set<String> =
         o.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() }.orEmpty()
 
-    private fun time(section: String) = o.optString("${section}Time", DEFAULT_TIMES.getValue(section))
+    /** [key] is a section plus "Start" or "End"; empty means no ring. */
+    private fun time(key: String) = o.optString(key, DEFAULT_TIMES.getValue(key))
 
     /** Everything that could ring, from the synced [events] and the family's chores and routines. */
     fun items(ctx: Context, events: List<EventInstance>, now: Long): List<EventAlarmPlan.Item> {
@@ -31,25 +32,25 @@ class EventAlarmSettings private constructor(private val o: JSONObject) {
         val names = Members.all(ctx).associate { it.id to it.name }
         val out = ArrayList(EventAlarmPlan.events(events, offCalendars))
         if (chores && store.featureEnabled("chores"))
-            for (c in due(JSONObject(Chores.statusJson(ctx)), "chores")) {
-                val minutes = EventAlarmPlan.minutes(c.optString("alarm")) ?: continue
-                val who = names[c.optString("memberId")]
-                val title = c.optString("icon") + " " + c.optString("title") + if (who != null) " · $who" else ""
-                for (day in EventAlarmPlan.daily(minutes, now))
-                    if (c.isDue(day, now, Chores::isDueOn)) out.add(EventAlarmPlan.Item(day.timeInMillis, title))
-            }
+            for (c in due(JSONObject(Chores.statusJson(ctx)), "chores"))
+                for ((edge, label) in EDGES) {
+                    val minutes = EventAlarmPlan.minutes(c.optString("alarm$edge")) ?: continue
+                    val who = names[c.optString("memberId")]
+                    val title = "$label: ${c.optString("title")}" + if (who != null) " · $who" else ""
+                    for (day in EventAlarmPlan.daily(minutes, now))
+                        if (c.isDue(day, now, Chores::isDueOn)) out.add(EventAlarmPlan.Item(day.timeInMillis, title))
+                }
         if (routines && store.featureEnabled("routines", default = false)) {
             val items = due(JSONObject(Routines.statusJson(ctx)), "items")
-            for (section in DEFAULT_TIMES.keys) {
-                val minutes = EventAlarmPlan.minutes(time(section)) ?: continue
+            for (section in SECTIONS) for ((edge, label) in EDGES) {
+                val minutes = EventAlarmPlan.minutes(time(section + edge)) ?: continue
                 for (day in EventAlarmPlan.daily(minutes, now)) {
                     val left = items.filter { it.optString("section") == section &&
                         it.isDue(day, now, Routines::isDueOn) }
                     if (left.isEmpty()) continue
                     val who = left.mapNotNull { names[it.optString("memberId")] }.distinct()
-                    out.add(EventAlarmPlan.Item(day.timeInMillis,
-                        section.replaceFirstChar { it.uppercase() } + " routine" +
-                            if (who.isEmpty()) "" else " · " + who.joinToString(", ")))
+                    out.add(EventAlarmPlan.Item(day.timeInMillis, "$label: $section routine" +
+                        if (who.isEmpty()) "" else " · " + who.joinToString(", ")))
                 }
             }
         }
@@ -78,7 +79,7 @@ class EventAlarmSettings private constructor(private val o: JSONObject) {
         val out = JSONObject().put("maxMinutes", maxMinutes).put("chores", chores).put("routines", routines)
             .put("choresTab", store.featureEnabled("chores"))
             .put("routinesTab", store.featureEnabled("routines", default = false))
-        for (s in DEFAULT_TIMES.keys) out.put("${s}Time", time(s))
+        for (k in DEFAULT_TIMES.keys) out.put(k, time(k))
         return out
             .put("calendars", JSONArray(store.feeds().filter { it.kind != "inbox" }.map { it.name }.distinct()
                 .map { JSONObject().put("id", it).put("name", it).put("on", it !in offCalendars) }))
@@ -88,8 +89,13 @@ class EventAlarmSettings private constructor(private val o: JSONObject) {
 
     companion object {
         private const val PREF = "event_alarm_settings"
-        private val DEFAULT_TIMES = linkedMapOf(
-            "morning" to "07:30", "afternoon" to "15:30", "evening" to "19:00")
+        /** Chores and routines can ring when it's time to start, when they should be done, or both. */
+        private val EDGES = listOf("Start" to "Start", "End" to "Finish")
+        private val SECTIONS = listOf("morning", "afternoon", "evening")
+        private val DEFAULT_TIMES = mapOf(
+            "morningStart" to "07:00", "morningEnd" to "07:45",
+            "afternoonStart" to "15:30", "afternoonEnd" to "16:30",
+            "eveningStart" to "19:00", "eveningEnd" to "20:00")
 
         private fun prefs(ctx: Context) = ctx.getSharedPreferences("config", Context.MODE_PRIVATE)
 
@@ -103,11 +109,11 @@ class EventAlarmSettings private constructor(private val o: JSONObject) {
             if (change.has("maxMinutes")) o.put("maxMinutes", change.getInt("maxMinutes").coerceIn(0, 240))
             for (k in listOf("chores", "routines")) if (change.has(k)) o.put(k, change.getBoolean(k))
             for (k in listOf("offCalendars", "offMembers")) if (change.has(k)) o.put(k, change.getJSONArray(k))
-            for (s in DEFAULT_TIMES.keys) if (change.has("${s}Time")) {
-                val t = change.getString("${s}Time") // empty = no alarm for this part of the day
+            for (k in DEFAULT_TIMES.keys) if (change.has(k)) {
+                val t = change.getString(k)
                 if (t.isNotEmpty() && EventAlarmPlan.minutes(t) == null)
                     throw IllegalArgumentException("that isn't a valid time")
-                o.put("${s}Time", t)
+                o.put(k, t)
             }
             prefs(ctx).edit().putString(PREF, o.toString()).commit()
         }
