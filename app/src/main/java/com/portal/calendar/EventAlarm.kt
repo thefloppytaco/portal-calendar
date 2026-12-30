@@ -15,10 +15,11 @@ import android.provider.Settings
 import org.json.JSONObject
 
 /**
- * Optional alarm that sounds when a timed event starts and keeps going until someone
- * stops it. Off by default, and per Portal (see FamilySync.LOCAL_PREFS).
+ * Optional alarm that sounds when a timed event starts, or a chore or routine is due, and
+ * keeps going until someone stops it or [EventAlarmSettings.maxMinutes] pass. Off by
+ * default, and per Portal (see FamilySync.LOCAL_PREFS).
  *
- * Only the next start time is armed; each sync and each ring re-arms it. The system alarm
+ * Only the next ring is armed; each sync, ring and change to the family data re-arms it. The system alarm
  * starts [EventAlarmService], which plays the sound and shows [EventAlarmActivity].
  *
  * The board syncs only while it's open, so [EventAlarmReceiver] syncs when it isn't.
@@ -78,9 +79,12 @@ object EventAlarm {
         return true
     }
 
-    private fun arm(ctx: Context) {
+    /** Main thread. Re-reads the settings, chores and routines, and arms whatever is next. */
+    fun arm(ctx: Context) {
+        val now = System.currentTimeMillis()
         val next = if (!isEnabled(ctx)) null else EventAlarmPlan.next(
-            events ?: return, prefs(ctx).getLong(PREF_LAST, 0), System.currentTimeMillis())
+            EventAlarmSettings.load(ctx).items(ctx, events ?: return, now),
+            prefs(ctx).getLong(PREF_LAST, 0), now)
         armed = next
         val am = ctx.getSystemService(AlarmManager::class.java)
         val ring = PendingIntent.getForegroundService(ctx, 1,
@@ -121,6 +125,7 @@ object EventAlarm {
     fun statusJson(ctx: Context): String {
         val o = JSONObject().put("enabled", isEnabled(ctx)).put("ringing", EventAlarmService.ringing)
             .put("needsPermission", needsPermission(ctx))
+            .put("settings", EventAlarmSettings.load(ctx).json(ctx))
         armed?.let { o.put("nextAt", it.at).put("nextTitle", it.titles.joinToString(", ")) }
         return o.toString()
     }

@@ -19,7 +19,7 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Loops the event alarm until [stop]. It plays the sound itself on the alarm stream
+ * Loops the event alarm until [stop] or the time limit. It plays the sound itself on the alarm stream
  * because a notification's own sound was silent on the Android 10 Portal this was
  * tested on.
  */
@@ -59,6 +59,9 @@ class EventAlarmService : Service() {
         // it's dismissed, so put the Stop screen back on top (same approach as App's takeover).
         App.instance.wake("portalcal:eventAlarm")
         handler.removeCallbacksAndMessages(null)
+        // Counted from the latest thing to ring, so a new one always gets its full time.
+        val limit = EventAlarmSettings.load(this).maxMinutes
+        if (limit > 0) handler.postDelayed({ stopSelf() }, limit * 60_000L)
         for (delay in longArrayOf(300, 1500, 3500, 7000))
             handler.postDelayed({ EventAlarmActivity.showIfRinging(this) }, delay)
     }

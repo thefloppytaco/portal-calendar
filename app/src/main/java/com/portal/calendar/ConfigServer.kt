@@ -304,6 +304,10 @@ class ConfigServer(
         s.uri == "/api/eventalarm" && s.method == Method.POST -> {
             val o = org.json.JSONObject(readBody(s))
             if (o.has("enabled")) EventAlarm.setEnabled(ctx, o.getBoolean("enabled"))
+            o.optJSONObject("settings")?.let {
+                EventAlarmSettings.update(ctx, it)
+                App.instance.onMain { EventAlarm.arm(ctx) }
+            }
             when (o.optString("action")) {
                 "test" -> EventAlarmService.test(ctx)
                 "stop" -> EventAlarmService.stop(ctx)

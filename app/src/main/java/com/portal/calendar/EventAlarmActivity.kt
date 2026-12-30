@@ -15,7 +15,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** Full-screen "this event is starting" with one big Stop button. */
+/** Full-screen name of what is due, with one big Stop button. */
 class EventAlarmActivity : Activity() {
 
     private lateinit var title: TextView
@@ -63,7 +63,7 @@ class EventAlarmActivity : Activity() {
             setPadding(dp(40), dp(40), dp(40), dp(40))
         }
         col.addView(TextView(this).apply {
-            text = "Starting now"
+            text = "It's time for"
             textSize = 24f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER

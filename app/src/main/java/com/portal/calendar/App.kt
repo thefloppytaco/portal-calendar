@@ -88,7 +88,10 @@ class App : Application() {
     fun addDataListener(l: () -> Unit) = dataListeners.add(l)
     fun removeDataListener(l: () -> Unit) = dataListeners.remove(l)
     fun notifyDataChanged() {
-        main.post { dataListeners.forEach { it() } }
+        main.post {
+            dataListeners.forEach { it() }
+            EventAlarm.arm(this) // chores and routines can ring too
+        }
     }
 
     private fun onDreamEvent(action: String) {

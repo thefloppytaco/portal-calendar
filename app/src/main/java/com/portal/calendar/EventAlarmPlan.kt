@@ -1,25 +1,51 @@
 package com.portal.calendar
 
-/** Which events ring next, and when. Pure logic, so it is unit-tested without Android. */
+import java.util.Calendar
+import java.util.TimeZone
+
+/** What rings next, and when. Pure logic, so it is unit-tested without Android. */
 object EventAlarmPlan {
     /**
-     * An event that started this recently still rings if it hasn't yet: covers a sync that
-     * lands exactly at the start time, a reboot, or an event added at the last minute.
+     * Something due this recently still rings if it hasn't yet: covers a sync that lands
+     * exactly at the start time, a reboot, or an event added at the last minute.
      */
     const val GRACE_MS = 2 * 60_000L
 
+    /** One thing to ring for: an event, a chore, or a routine. */
+    data class Item(val at: Long, val title: String)
     data class Ring(val at: Long, val titles: List<String>)
 
     /**
-     * The earliest start still to ring, with every event starting at that moment. All-day
-     * events never ring. [lastRung] is the start time most recently rung, 0 if none.
+     * The earliest moment still to ring, with everything due at that moment. [lastRung] is
+     * the moment most recently rung, 0 if none.
      */
-    fun next(events: List<EventInstance>, lastRung: Long, now: Long): Ring? {
+    fun next(items: List<Item>, lastRung: Long, now: Long): Ring? {
         // A lastRung in the future means the clock was set back: ignore it.
         val after = if (lastRung > now) now - GRACE_MS else maxOf(lastRung, now - GRACE_MS)
-        val due = events.filter { !it.allDay && it.start > after }
-        val at = due.minOfOrNull { it.start } ?: return null
+        val due = items.filter { it.at > after }
+        val at = due.minOfOrNull { it.at } ?: return null
         // The same event is often on several family members' calendars: name it once.
-        return Ring(at, due.filter { it.start == at }.map { it.title }.distinct())
+        return Ring(at, due.filter { it.at == at }.map { it.title }.distinct())
     }
+
+    /** Timed events on calendars not in [offCalendars]. All-day events never ring. */
+    fun events(events: List<EventInstance>, offCalendars: Set<String>): List<Item> =
+        events.filter { !it.allDay && it.feedName !in offCalendars }.map { Item(it.start, it.title) }
+
+    /** "HH:mm" as minutes after midnight, or null if it isn't a time. */
+    fun minutes(hhmm: String): Int? {
+        val m = Regex("([01]\\d|2[0-3]):([0-5]\\d)").matchEntire(hhmm) ?: return null
+        return m.groupValues[1].toInt() * 60 + m.groupValues[2].toInt()
+    }
+
+    /** [minutes] after midnight, by the clock, on each of the 8 days from [now]'s. */
+    fun daily(minutes: Int, now: Long, tz: TimeZone = TimeZone.getDefault()): List<Calendar> =
+        (0..7).map { day ->
+            Calendar.getInstance(tz).apply {
+                timeInMillis = now
+                add(Calendar.DAY_OF_MONTH, day)
+                set(Calendar.HOUR_OF_DAY, minutes / 60); set(Calendar.MINUTE, minutes % 60)
+                set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            }
+        }
 }
