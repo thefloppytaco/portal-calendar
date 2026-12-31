@@ -223,6 +223,7 @@ class BoardController(private val baseCtx: Context) {
         applyFeatures()
         renderWeather()
         renderToday()
+        rewardsOverlay.refresh()
         when (currentTab) {
             0 -> renderCalendar() // weather in week headers
             1 -> choresTab.render()
@@ -302,6 +303,7 @@ class BoardController(private val baseCtx: Context) {
             hideKeyboard()
             choreOverlay.visibility = View.GONE; closed = true
         }
+        if (rewardsOverlay.close()) closed = true
         if (routineOverlay.visibility == View.VISIBLE) {
             hideKeyboard()
             routineOverlay.visibility = View.GONE; closed = true
@@ -483,6 +485,11 @@ class BoardController(private val baseCtx: Context) {
         root.addView(detailOverlay, FrameLayout.LayoutParams(MATCH, MATCH))
         choreOverlay = buildChoreOverlay()
         root.addView(choreOverlay, FrameLayout.LayoutParams(MATCH, MATCH))
+        rewardsOverlay = RewardsOverlay(ctx, asKid = { id, action ->
+            val kid = Members.byId(ctx, id)
+            askPin(Members.pin(ctx, id), "${kid?.name}'s PIN ⭐", action)
+        }, asParent = { requirePin(it) })
+        root.addView(rewardsOverlay.view, FrameLayout.LayoutParams(MATCH, MATCH))
         routineOverlay = buildRoutineOverlay()
         root.addView(routineOverlay, FrameLayout.LayoutParams(MATCH, MATCH))
         mealAiOverlay = buildMealAiOverlay()
@@ -567,6 +574,7 @@ class BoardController(private val baseCtx: Context) {
     // ------------------------------------------------------ chore composer
 
     private lateinit var choreOverlay: FrameLayout
+    private lateinit var rewardsOverlay: RewardsOverlay
     private lateinit var choreTitleInput: EditText
     private lateinit var choreMemberRow: LinearLayout
     private lateinit var choreBankRow: LinearLayout
@@ -1590,6 +1598,7 @@ class BoardController(private val baseCtx: Context) {
         area.addView(listsTab.view, FrameLayout.LayoutParams(MATCH, MATCH))
         choresTab = ChoresTab(ctx,
             onAddChore = { requirePin { showChoreOverlay() } },
+            onRewards = { rewardsOverlay.show(it) },
             onGate = { memberPin, memberName, action ->
                 askPin(memberPin, "$memberName's PIN ⭐", action)
             },
