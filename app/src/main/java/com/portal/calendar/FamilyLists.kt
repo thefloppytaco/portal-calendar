@@ -38,7 +38,7 @@ object FamilyLists {
                 if (name.isEmpty()) throw IllegalArgumentException("the list needs a name")
                 list(arr, action).put("name", name)
             }
-            "sortByAisle" -> list(arr, action).put("byAisle", action.getBoolean("on"))
+            "followShop" -> list(arr, action).put("shopId", action.getString("shopId")) // "" for its own order
             "deleteList" -> {
                 val id = action.getString("listId")
                 for (i in arr.length() - 1 downTo 0)

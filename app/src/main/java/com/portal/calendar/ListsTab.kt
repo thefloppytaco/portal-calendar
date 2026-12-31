@@ -34,7 +34,7 @@ class ListsTab(
     private lateinit var itemsTitle: TextView
     private lateinit var clearDoneBtn: TextView
     private lateinit var aisleBtn: TextView
-    private var byAisle = false
+    private var shopId = ""
     private lateinit var itemInput: EditText
 
     val view: LinearLayout = build()
@@ -105,7 +105,7 @@ class ListsTab(
         header.addView(itemsTitle, LinearLayout.LayoutParams(0, WRAP, 1f))
         aisleBtn = pill("Sort by aisle") {
             selectedId?.let {
-                runCatching { FamilyLists.mutate(ctx, JSONObject().put("action", "sortByAisle").put("listId", it).put("on", !byAisle)) }
+                runCatching { FamilyLists.mutate(ctx, JSONObject().put("action", "followShop").put("listId", it).put("shopId", nextShop())) }
             }
         }
         header.addView(aisleBtn)
@@ -159,6 +159,12 @@ class ListsTab(
         return root
     }
 
+    /** Each tap moves on to the next shop, then back to the list's own order. */
+    private fun nextShop(): String {
+        val ids = Aisles.shops(ctx).map { it.id }
+        return ids.getOrElse(ids.indexOf(shopId) + 1) { "" }
+    }
+
     fun render() {
         val lists = JSONArray(FamilyLists.json(ctx))
         if (selectedId == null || (0 until lists.length()).none {
@@ -205,8 +211,8 @@ class ListsTab(
         val list = (0 until lists.length()).map { lists.getJSONObject(it) }
             .first { it.optString("id") == selectedId }
         itemsTitle.text = list.optString("name")
-        byAisle = list.optBoolean("byAisle")
-        aisleBtn.text = if (byAisle) "✓ Sorted by aisle" else "Sort by aisle"
+        shopId = list.optString("shopId")
+        aisleBtn.text = if (shopId.isEmpty()) "Sort by aisle" else "✓ ${list.optString("shop")}"
         val items = list.getJSONArray("items")
         val sorted = (0 until items.length()).map { items.getJSONObject(it) }
             .sortedBy { it.optBoolean("done") }
@@ -221,7 +227,7 @@ class ListsTab(
         var aisle = ""
         for (item in sorted) {
             val done = item.optBoolean("done")
-            if (byAisle && !done && item.optString("aisle") != aisle) {
+            if (shopId.isNotEmpty() && !done && item.optString("aisle") != aisle) {
                 aisle = item.optString("aisle")
                 itemsBox.addView(TextView(ctx).apply {
                     text = aisle

@@ -73,8 +73,8 @@ other in step over Wi-Fi — no account, no cloud.
   or Settings → Board tabs), so families who don't want it never see it.
 
 ### 📝 Lists, meals & magic words
-- **Sort by aisle** — group a shopping list in the order you walk your shop. Rename and
-  reorder the aisles, keep a photo of the store map, or let the optional AI read it.
+- **Sort by aisle** — group a shopping list in the order you walk the shop. Add each shop
+  you use with its own aisles, keep a photo of its map, or let the optional AI read it.
 - **Shared lists** (groceries, to-dos, packing) editable on the board and from any
   phone on the Wi-Fi; link any list **two-way with Google Tasks** to use it away
   from home.
