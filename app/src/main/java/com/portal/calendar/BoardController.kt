@@ -839,6 +839,11 @@ class BoardController(private val baseCtx: Context) {
     private lateinit var routineBankRow: LinearLayout
     private val routineSelectedIds = HashSet<String>()
     private lateinit var routineSectionRow: LinearLayout
+    private lateinit var routineTimeRow: LinearLayout
+    private lateinit var routineStartLabel: TextView
+    private lateinit var routineEndLabel: TextView
+    private var routineStart = 16 * 60 // minutes after midnight, for a fixed time
+    private var routineEnd = 17 * 60
     private lateinit var routineRepeatBtn: TextView
     private lateinit var routineOnceBtn: TextView
     private lateinit var routineDaysRow: LinearLayout
@@ -862,6 +867,7 @@ class BoardController(private val baseCtx: Context) {
         routineTitleInput.setText("")
         routineIcon = "✅"
         routineSection = "morning"
+        routineStart = 16 * 60; routineEnd = 17 * 60
         routineSelectedIds.clear()
         members.firstOrNull()?.let { routineSelectedIds.add(it.id) }
         routineOneTime = false
@@ -908,6 +914,9 @@ class BoardController(private val baseCtx: Context) {
             }, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(8) })
         }
 
+        routineTimeRow.visibility = if (routineSection == Routines.FIXED) View.VISIBLE else View.GONE
+        routineStartLabel.text = Routines.clock(ctx, hhmm(routineStart))
+        routineEndLabel.text = Routines.clock(ctx, hhmm(routineEnd))
         routineSectionChips.forEach { chip ->
             val key = chip.tag as String
             val on = routineSection == key
@@ -982,7 +991,7 @@ class BoardController(private val baseCtx: Context) {
         val sChips = ArrayList<TextView>()
         for ((key, icon) in Routines.SECTIONS) {
             val chip = TextView(ctx).apply {
-                text = "$icon ${key.replaceFirstChar { it.uppercase() }}"
+                text = "$icon ${Routines.sectionName(key)}"
                 textSize = 13f
                 gravity = Gravity.CENTER
                 tag = key
@@ -998,6 +1007,30 @@ class BoardController(private val baseCtx: Context) {
             addView(routineSectionRow)
         }, LinearLayout.LayoutParams(0, WRAP, 1f))
         card.addView(sectionWrap, lpMatchWrap(bottom = dp(10)))
+
+        // Start and end, for a fixed time -----------------------------------
+        fun timeLabel() = TextView(ctx).apply {
+            textSize = 16f
+            setTextColor(INK)
+            gravity = Gravity.CENTER
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+        routineStartLabel = timeLabel()
+        routineEndLabel = timeLabel()
+        routineTimeRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(50), 0, 0, 0)
+        }
+        for ((label, move) in listOf(routineStartLabel to ::moveRoutineStart, routineEndLabel to ::moveRoutineEnd)) {
+            if (label === routineEndLabel) routineTimeRow.addView(TextView(ctx).apply {
+                text = "to"; textSize = 13f; setTextColor(MUTED); gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(dp(34), WRAP))
+            routineTimeRow.addView(navButton("‹") { move(-15); refreshRoutineOverlay() })
+            routineTimeRow.addView(label, LinearLayout.LayoutParams(dp(84), WRAP))
+            routineTimeRow.addView(navButton("›") { move(15); refreshRoutineOverlay() })
+        }
+        card.addView(routineTimeRow, lpMatchWrap(bottom = dp(10)))
 
         // Who + repeat/once --------------------------------------------------
         val whoRow = LinearLayout(ctx).apply {
@@ -1099,6 +1132,19 @@ class BoardController(private val baseCtx: Context) {
         return scrim
     }
 
+    /** Moving the start takes the end with it; both stay within one day. */
+    private fun moveRoutineStart(by: Int) {
+        val length = routineEnd - routineStart
+        routineStart = (routineStart + by).coerceIn(0, LAST_QUARTER - length)
+        routineEnd = routineStart + length
+    }
+
+    private fun moveRoutineEnd(by: Int) {
+        routineEnd = (routineEnd + by).coerceIn(routineStart + 15, LAST_QUARTER)
+    }
+
+    private fun hhmm(minutes: Int) = String.format(Locale.US, "%02d:%02d", minutes / 60, minutes % 60)
+
     private fun saveNewRoutine() {
         val title = routineTitleInput.text.toString().trim()
         if (title.isEmpty()) { routineMsg.text = "Pick from the bank or type an item"; return }
@@ -1110,6 +1156,7 @@ class BoardController(private val baseCtx: Context) {
                 .put("title", title)
                 .put("icon", routineIcon)
                 .put("section", routineSection)
+                .put("start", hhmm(routineStart)).put("end", hhmm(routineEnd)) // kept for a fixed time only
                 .put("memberIds", org.json.JSONArray(routineSelectedIds.toList()))
             if (routineOneTime) {
                 action.put("oneTime", true)
@@ -3142,6 +3189,9 @@ class BoardController(private val baseCtx: Context) {
             "🐕" to "Feed the pet", "🍽️" to "Set the table", "🥣" to "Clear the dishes",
             "🧺" to "Put laundry away", "🧸" to "Tidy your room", "🗑️" to "Take out the trash",
             "🚿" to "Shower", "🎵" to "Practice music", "🪴" to "Water the plants")
+
+        /** 23:45, the last time the routine composer offers. */
+        private const val LAST_QUARTER = 24 * 60 - 15
 
         /** Quick-pick get-ready items for the on-device routine composer. */
         private val ROUTINE_BANK = listOf(

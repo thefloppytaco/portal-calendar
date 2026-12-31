@@ -77,6 +77,8 @@ other in step over Wi-Fi — no account, no cloud.
   one-time, add on the board or the page, long-press to remove) — but with no stars:
   each member's header shows a simple **done-so-far progress bar**, and everything
   resets the next morning. Finishing the list is the point.
+- **Fixed time** — give an item its own start and end, such as homework from 16:00 to
+  17:00. With routine alarms on, it rings at the start.
 - **Off by default.** The tab only appears once you switch Routines on (setup wizard
   or Settings → Board tabs), so families who don't want it never see it.
 

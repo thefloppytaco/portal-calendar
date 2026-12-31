@@ -34,8 +34,15 @@ class EventAlarmSources(private val ctx: Context, private val settings: EventAla
             rings(Kind.ROUTINE, "$section routine", all.filter { it.json.optString("section") == section }) { edge, weekday ->
                 settings.time(section + edge, weekday)
             }
-        }
+        } + fixedRoutines(all.filter { it.json.optString("section") == Routines.FIXED })
     }
+
+    /** These ring at their own start time only, once for everyone who has the same one. */
+    private fun fixedRoutines(tasks: List<Task>): List<Item> =
+        tasks.groupBy { t -> listOf("title", "start", "end").map { t.json.optString(it) } }.flatMap { (key, same) ->
+            val (title, start, end) = key
+            rings(Kind.ROUTINE, "$title (until ${Routines.clock(ctx, end)})", same) { edge, _ -> if (edge == "Start") start else "" }
+        }
 
     /** Rings for [name] at its start and end times, on each day any of [tasks] is still to do. */
     private fun rings(kind: Kind, name: String, tasks: List<Task>, time: (edge: String, weekday: Int) -> String): List<Item> =
