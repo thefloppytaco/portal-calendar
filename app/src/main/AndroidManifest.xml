@@ -42,6 +42,11 @@
             android:name=".KeepAliveService"
             android:exported="false" />
 
+        <service
+            android:name=".BackupJob"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
+
         <receiver
             android:name=".BootReceiver"
             android:exported="true">

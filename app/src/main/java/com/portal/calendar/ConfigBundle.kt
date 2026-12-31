@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Base64
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 
 /**
  * Whole-Portal config export/import — a one-paste clone of this device onto
@@ -20,7 +21,7 @@ object ConfigBundle {
     private const val PREFS = "config"
 
     // Prefs that are caches/short-lived — re-derived on the target device.
-    private val SKIP_PREFS = setOf("g_access", "g_token_exp")
+    private val SKIP_PREFS = setOf("g_access", "g_token_exp") + Backup.PREFS
 
     private val DATA_FILES = listOf(
         "members.json", "lists.json", "chores.json", "chore_done.json",
@@ -53,8 +54,13 @@ object ConfigBundle {
             Base64.NO_WRAP)
     }
 
-    /** Replaces this device's config with the bundle. Throws on a bad code. */
-    fun import(ctx: Context, code: String) {
+    /**
+     * Replaces this device's config with the bundle. Throws on a bad code.
+     * [exact] also deletes data files the bundle doesn't have, so nothing of the
+     * old setup is left. [beforeApply] runs once the code is known to be good,
+     * just before the first change.
+     */
+    fun import(ctx: Context, code: String, exact: Boolean = false, beforeApply: () -> Unit = {}) {
         val trimmed = code.trim()
         val payload = trimmed.removePrefix(MAGIC)
         if (payload == trimmed) // no prefix found
@@ -100,16 +106,28 @@ object ConfigBundle {
             }
         }
 
+        beforeApply()
         // Apply (validated): replace config prefs wholesale, then data files.
-        val editor = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear()
-        for ((k, t, v) in parsedPrefs) when (t) {
+        // The backup setup belongs to this device, so an import leaves it alone.
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val own = prefs.all.filterKeys { it in Backup.PREFS }
+        val editor = prefs.edit().clear()
+        for ((k, v) in own) when (v) {
+            is Long -> editor.putLong(k, v)
+            is String -> editor.putString(k, v)
+        }
+        for ((k, t, v) in parsedPrefs) if (k !in Backup.PREFS) when (t) {
             "b" -> editor.putBoolean(k, v as Boolean)
             "i" -> editor.putInt(k, v as Int)
             "l" -> editor.putLong(k, v as Long)
             "f" -> editor.putFloat(k, (v as Double).toFloat())
             else -> editor.putString(k, v as String)
         }
-        editor.commit()
+        if (!editor.commit()) throw IOException("couldn't save the settings")
         for ((name, text) in parsedFiles) Data.writeRaw(ctx, name, text)
+        if (exact) for (name in DATA_FILES - parsedFiles.map { it.first }.toSet()) {
+            val f = File(ctx.filesDir, name)
+            if (f.exists() && !f.delete()) throw IOException("couldn't remove $name")
+        }
     }
 }

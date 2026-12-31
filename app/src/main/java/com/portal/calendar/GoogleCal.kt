@@ -33,6 +33,8 @@ object GoogleCal {
         "https://www.googleapis.com/auth/calendar.events " +
         "https://www.googleapis.com/auth/calendar.readonly " +
         "https://www.googleapis.com/auth/tasks"
+    /** Only asked for when cloud backup is set up; covers just the files we create. */
+    private const val DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file"
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -44,6 +46,8 @@ object GoogleCal {
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("config", Context.MODE_PRIVATE)
 
     fun isConnected(ctx: Context): Boolean = !prefs(ctx).getString("g_refresh", null).isNullOrEmpty()
+    fun hasDrive(ctx: Context): Boolean =
+        isConnected(ctx) && DRIVE_SCOPE in prefs(ctx).getString("g_scopes", "").orEmpty()
     fun email(ctx: Context): String? = prefs(ctx).getString("g_email", null)
 
     /** id → display name pairs of writable calendars (cached at connect time). */
@@ -59,12 +63,20 @@ object GoogleCal {
         prefs(ctx).edit()
             .remove("g_client_id").remove("g_client_secret")
             .remove("g_refresh").remove("g_access").remove("g_token_exp")
-            .remove("g_cals").remove("g_email")
+            .remove("g_cals").remove("g_email").remove("g_scopes")
             .apply()
     }
 
+    /** Signs in again with the saved client, this time asking for Drive as well. */
+    fun beginDrive(ctx: Context): String {
+        val p = prefs(ctx)
+        return begin(ctx, p.getString("g_client_id", "").orEmpty(),
+            p.getString("g_client_secret", "").orEmpty(), drive = true)
+    }
+
     /** Stores the OAuth client and returns the URL the user signs in at. */
-    fun begin(ctx: Context, clientId: String, clientSecret: String): String {
+    fun begin(ctx: Context, clientId: String, clientSecret: String,
+              drive: Boolean = hasDrive(ctx)): String {
         if (clientId.isEmpty() || clientSecret.isEmpty())
             throw IllegalArgumentException("enter both the Client ID and the Client secret")
         prefs(ctx).edit()
@@ -76,7 +88,7 @@ object GoogleCal {
             "?client_id=" + enc(clientId) +
             "&redirect_uri=" + enc(REDIRECT) +
             "&response_type=code&access_type=offline&prompt=consent" +
-            "&scope=" + enc(SCOPES)
+            "&scope=" + enc(if (drive) "$SCOPES $DRIVE_SCOPE" else SCOPES)
     }
 
     /** Accepts the auth code, or the whole localhost URL the browser landed on. */
@@ -102,6 +114,7 @@ object GoogleCal {
         p.edit()
             .putString("g_refresh", refresh)
             .putString("g_access", resp.getString("access_token"))
+            .putString("g_scopes", resp.optString("scope"))
             .putLong("g_token_exp", System.currentTimeMillis() + resp.optLong("expires_in", 3600) * 1000)
             .apply()
 
