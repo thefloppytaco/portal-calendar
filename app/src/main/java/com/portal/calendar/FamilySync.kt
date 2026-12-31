@@ -34,6 +34,9 @@ object FamilySync {
     const val ROLE_HUB = "hub"
     const val ROLE_SPOKE = "spoke"
 
+    /** What this spoke shows a hub that only talks to paired devices. */
+    const val HUB_TOKEN = "sync_hub_token"
+
     private const val SERVICE_TYPE = "_portalhub._tcp."
     private const val SERVICE_NAME = "PortalHub"
     private const val POLL_MS = 4_000L
@@ -201,7 +204,7 @@ object FamilySync {
     /** Pull the hub's shared family files and overwrite local copies that differ. */
     private fun pullSnapshot(ctx: Context) {
         val base = hubUrl(ctx) ?: return
-        val txt = httpGet("$base/api/family") ?: return
+        val txt = httpGet(ctx, "$base/api/family") ?: return
         val obj = JSONObject(txt)
         var changed = false
         for (name in SHARED_FILES) {
@@ -216,7 +219,7 @@ object FamilySync {
     /** Mirror-all: pull the hub's whole config bundle (feeds, theme, creds…), keeping local identity. */
     private fun pullFull(ctx: Context) {
         val base = hubUrl(ctx) ?: return
-        val code = httpGet("$base/api/family/full") ?: return
+        val code = httpGet(ctx, "$base/api/family/full") ?: return
         val h = code.hashCode().toString()
         if (h == prefs(ctx).getString("sync_full_hash", "")) return // unchanged since last import
         importPreservingLocal(ctx, code)
@@ -251,10 +254,23 @@ object FamilySync {
         if (!isSpoke(ctx)) return
         pushExec.execute {
             val base = hubUrl(ctx) ?: return@execute
-            runCatching { httpPost("$base/api/$domain", payload) }
+            runCatching { httpPost(ctx, "$base/api/$domain", payload) }
             runCatching { pullSnapshot(ctx) }
         }
     }
+
+    /** Trades the code on the hub's screen for a token of our own. */
+    fun pairWithHub(ctx: Context, code: String) {
+        val base = hubUrl(ctx) ?: throw IllegalArgumentException("the hub hasn't been found yet")
+        val body = JSONObject().put("code", code).put("name", "Another Portal")
+        val reply = httpPost(ctx, "$base/pair", body.toString())
+            ?: throw IllegalArgumentException("the hub didn't accept that code")
+        prefs(ctx).edit().putString(HUB_TOKEN, JSONObject(reply).getString("token")).commit()
+        hubLocked = false
+    }
+
+    /** True while the hub is refusing us because we aren't paired with it. */
+    @Volatile private var hubLocked = false
 
     // ----------------------------------------------------------- hub-served data
 
@@ -274,6 +290,7 @@ object FamilySync {
         .put("manualHub", manualHub(ctx))
         .put("hubUrl", hubUrl(ctx) ?: "")
         .put("myAddress", (myIp(ctx) ?: "?") + ":" + ConfigServer.PORT)
+        .put("hubLocked", isSpoke(ctx) && hubLocked)
         .put("discovered", JSONArray(synchronized(discovered) { discovered.toList() }))
         .toString()
 
@@ -286,20 +303,27 @@ object FamilySync {
 
     // ----------------------------------------------------------- http
 
-    private fun httpGet(urlStr: String): String? {
+    private fun sendToken(ctx: Context, conn: HttpURLConnection) {
+        prefs(ctx).getString(HUB_TOKEN, null)?.let { conn.setRequestProperty(Pairing.HEADER, it) }
+    }
+
+    private fun httpGet(ctx: Context, urlStr: String): String? {
         val conn = URL(urlStr).openConnection() as HttpURLConnection
         conn.connectTimeout = 3_000; conn.readTimeout = 6_000
+        sendToken(ctx, conn)
         return try {
+            hubLocked = conn.responseCode == 401
             if (conn.responseCode !in 200..299) null
             else conn.inputStream.bufferedReader().readText()
         } catch (e: Exception) { null } finally { conn.disconnect() }
     }
 
-    private fun httpPost(urlStr: String, body: String): String? {
+    private fun httpPost(ctx: Context, urlStr: String, body: String): String? {
         val conn = URL(urlStr).openConnection() as HttpURLConnection
         conn.connectTimeout = 3_000; conn.readTimeout = 6_000
         conn.requestMethod = "POST"; conn.doOutput = true
         conn.setRequestProperty("Content-Type", "application/json")
+        sendToken(ctx, conn)
         return try {
             conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             if (conn.responseCode !in 200..299) null

@@ -1855,9 +1855,8 @@ class BoardController(private val baseCtx: Context) {
         weekPanel.visibility = if (cal && !empty) View.VISIBLE else View.GONE
         setupPanel.visibility = if (cal && empty) View.VISIBLE else View.GONE
         if (cal && empty) {
-            val url = setupUrl()
-            setupUrlText.text = url
-            setupQr.setImageBitmap(qrBitmap(url, dp(252)))
+            setupUrlText.text = setupText()
+            setupQr.setImageBitmap(qrBitmap(setupLink(), dp(252)))
         }
     }
 
@@ -2034,7 +2033,7 @@ class BoardController(private val baseCtx: Context) {
         buttons.addView(navButton("Close") { settingsOverlay.visibility = View.GONE })
         card.addView(buttons, lpMatchWrap(top = dp(14)))
 
-        scrim.addView(overlayScroll(card), FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
+        scrim.addView(overlayScroll(card), FrameLayout.LayoutParams(dp(440), WRAP, Gravity.CENTER))
         return scrim
     }
 
@@ -2343,9 +2342,8 @@ class BoardController(private val baseCtx: Context) {
     }
 
     private fun showSettingsOverlay() {
-        val url = setupUrl()
-        overlayUrl.text = url
-        overlayQr.setImageBitmap(qrBitmap(url, dp(210)))
+        overlayUrl.text = setupText()
+        overlayQr.setImageBitmap(qrBitmap(setupLink(), dp(210)))
         settingsOverlay.visibility = View.VISIBLE
     }
 
@@ -3110,6 +3108,15 @@ class BoardController(private val baseCtx: Context) {
 
     private fun setupUrl(): String =
         "http://" + (wifiIp() ?: "<portal-ip>") + ":" + ConfigServer.PORT
+
+    /** What the QR opens: with pairing on, scanning it also pairs the phone. */
+    private fun setupLink(): String =
+        if (Pairing.required(ctx)) setupUrl() + "/pair?code=" + Pairing.code.current() else setupUrl()
+
+    private fun setupText(): String =
+        if (Pairing.required(ctx))
+            setupUrl() + "\nPairing code: " + Pairing.code.current().chunked(4).joinToString(" ")
+        else setupUrl()
 
     private fun wifiIp(): String? {
         val wm = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager

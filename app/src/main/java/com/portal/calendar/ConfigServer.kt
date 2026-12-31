@@ -17,7 +17,7 @@ class ConfigServer(
     private class BodyTooLarge : Exception("request body too large")
 
     override fun serve(session: IHTTPSession): Response = try {
-        route(session)
+        gate(session) ?: route(session)
     } catch (e: BodyTooLarge) {
         // The unread body is still on the socket — don't let keep-alive reuse it.
         newFixedLengthResponse(Response.Status.PAYLOAD_TOO_LARGE, "application/json",
@@ -29,6 +29,52 @@ class ConfigServer(
         newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "application/json",
             "{\"error\":${jsonStr(e.message ?: e.javaClass.simpleName)}}")
     }
+
+    /** The caller's pairing token: a phone sends a cookie, a spoke Portal a header. */
+    private fun token(s: IHTTPSession): String? =
+        s.headers[Pairing.HEADER] ?: s.cookies.read(Pairing.COOKIE)
+
+    /** Handles pairing itself, and turns away unpaired callers when pairing is on. */
+    private fun gate(s: IHTTPSession): Response? {
+        if (s.uri == "/pair") return pair(s)
+        if (!Pairing.required(ctx) || s.uri == "/manifest.json" || s.uri == "/icon.svg" ||
+            Pairing.isPaired(ctx, token(s))) return null
+        if (s.uri == "/" || s.uri == "/index.html")
+            return newFixedLengthResponse(Response.Status.OK, "text/html", pairPage(""))
+        // The unread body is still on the socket, so don't let keep-alive reuse it.
+        return newFixedLengthResponse(Response.Status.UNAUTHORIZED, "application/json",
+            "{\"error\":\"This phone isn't paired. Open Settings on the Portal and scan the code.\"}")
+            .apply { addHeader("connection", "close") }
+    }
+
+    /** GET is the scanned QR or the typed-in code; POST is a spoke Portal. */
+    private fun pair(s: IHTTPSession): Response {
+        if (s.method == Method.POST) {
+            val o = org.json.JSONObject(readBody(s))
+            if (!Pairing.code.accepts(o.optString("code")))
+                throw IllegalArgumentException("that code is wrong or has expired")
+            return json(org.json.JSONObject()
+                .put("token", Pairing.add(ctx, o.optString("name", "Portal"))).toString())
+        }
+        val code = s.parameters["code"]?.firstOrNull().orEmpty()
+        if (code.isEmpty() || !Pairing.code.accepts(code))
+            return newFixedLengthResponse(Response.Status.OK, "text/html",
+                pairPage(if (code.isEmpty()) "" else "That code is wrong or has expired."))
+        return newFixedLengthResponse(Response.Status.REDIRECT, "text/html", "").apply {
+            addHeader("Location", "/")
+            addHeader("Cache-Control", "no-store") // it's a 301; a cached one would skip the cookie
+            setPairedCookie(s, this)
+        }
+    }
+
+    private fun setPairedCookie(s: IHTTPSession, r: Response) {
+        val t = Pairing.add(ctx, Pairing.deviceName(s.headers["user-agent"]))
+        r.addHeader("Set-Cookie",
+            "${Pairing.COOKIE}=$t; Path=/; Max-Age=34560000; HttpOnly; SameSite=Lax")
+    }
+
+    private fun pairPage(error: String) =
+        ctx.assets.open("pair.html").bufferedReader().readText().replace("{{error}}", error)
 
     private fun route(s: IHTTPSession): Response = when {
         s.uri == "/" || s.uri == "/index.html" -> {
@@ -133,6 +179,19 @@ class ConfigServer(
                 if (o.has(key)) store.setFeature(key, o.getBoolean(key))
             App.instance.notifyDataChanged()
             json(featuresJson())
+        }
+        s.uri == "/api/pairing" && s.method == Method.GET ->
+            json(Pairing.statusJson(ctx, token(s)))
+        s.uri == "/api/pairing" && s.method == Method.POST -> {
+            val o = org.json.JSONObject(readBody(s))
+            o.optString("remove").takeIf { it.isNotEmpty() }?.let { Pairing.remove(ctx, it) }
+            if (o.has("required")) {
+                Pairing.setRequired(ctx, o.getBoolean("required"))
+                onConfigChanged() // the board may be showing the plain setup QR
+            }
+            // Whoever turns the lock on must not lock themselves out.
+            val joins = o.optBoolean("required") && !Pairing.isPaired(ctx, token(s))
+            json("{\"ok\":true}").apply { if (joins) setPairedCookie(s, this) }
         }
         s.uri == "/api/pin" && s.method == Method.GET ->
             json("{\"enabled\":${store.pin().isNotEmpty()}}")
@@ -285,6 +344,7 @@ class ConfigServer(
                 if (o.has("role")) o.getString("role") else null,
                 if (o.has("manualHub")) o.getString("manualHub") else null,
                 if (o.has("mirrorAll")) o.getBoolean("mirrorAll") else null)
+            o.optString("hubCode").takeIf { it.isNotEmpty() }?.let { FamilySync.pairWithHub(ctx, it) }
             json(FamilySync.statusJson(ctx))
         }
         // Served by a hub to its spokes: raw shared family files (no secrets).
