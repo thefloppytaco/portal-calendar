@@ -116,6 +116,7 @@
   </div>
 
   <main id="screen"></main>
+  <div id="cards">
 
   <div class="card" data-page="Chores" hidden>
     <strong>Stars this week</strong>
@@ -808,6 +809,7 @@
         <li>New events appear on the Portal within ~15 minutes (Google/Apple can also take a few minutes to publish changes). Use “Sync now” to pull immediately.</li>
       </ol>
     </details>
+  </div>
   </div>
 
 <script>
@@ -2895,7 +2897,6 @@ function loadAll(){
     loadWriters, loadScale, loadWx, loadPin, loadLayout, loadAi].forEach(f => f());
 }
 </script>
-<div id="float"></div>
 <nav id="bar" aria-label="Main"></nav>
 <div id="toast" role="status" hidden></div>
 <div id="sheet" role="dialog" aria-modal="true" hidden><div tabindex="-1"></div></div>

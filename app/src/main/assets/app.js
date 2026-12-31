@@ -125,6 +125,7 @@ function enter() {
   if (p !== 'Event' && evEditing) editEvent(null);
   if (bottom().includes(p) || p === 'More') tab = p;
   document.querySelectorAll('[data-page]').forEach(c => { c.hidden = c.dataset.page !== p; });
+  el('cards').classList.toggle('one', document.querySelectorAll('.card[data-page]:not([hidden])').length < 2);
   draw();
   if (PAGES[p]?.[2]) PAGES[p][2]();
   if (p === 'Event' && !evEditing) editEvent(null);
@@ -136,7 +137,6 @@ window.addEventListener('hashchange', () => { moved = true; enter(); });
 function draw() {
   const p = page(), main = MAIN[p];
   el('bar').innerHTML = [...bottom(), 'More'].map(n => `<button ${n === tab ? 'aria-current="page"' : ''} onclick="go('${n}')">${svg(ICON[n])}${n}</button>`).join('');
-  el('float').hidden = !main;
   if (!main) {
     const [title, intro] = PAGES[p];
     el('screen').innerHTML = `<div class="head sub-page">${bottom().includes(p) ? '<span style="width:4px"></span>' : `<button class="round" style="background:none;color:inherit" aria-label="Back" onclick="back()">${svg(ICON.back)}</button>`}
@@ -145,9 +145,10 @@ function draw() {
   }
   const waiting = NEEDS[p] && !loaded.has(p);
   const [title, sub, body] = waiting ? [p, '', '<div class="empty">Asking the Portal…</div>'] : main();
-  el('screen').innerHTML = `<div class="head"><div style="flex:1"><h1>${title}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}</div>${helpButton}</div>${body}`;
+  el('screen').innerHTML = `<div class="head"><div style="flex:1"><h1>${title}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}</div>${addButtons}${helpButton}</div>${body}`;
   tickTimers();
 }
+const addButtons = `<div id="float"><button class="mic" aria-label="Say it" onclick="talk()">${svg(ICON.mic, 26)}</button><button aria-label="Add something" onclick="addSheet()">${svg(ICON.plus, 28)}</button></div>`;
 const helpButton = '<button class="ghost round" aria-label="Help with this screen" onclick="helpSheet()">?</button>';
 
 // ----- Today -----
@@ -171,7 +172,7 @@ function today() {
   const list = shoppingList(), left = list ? list.items.filter(i => !i.done).length : 0;
   const soon = birthdays[0];
   return ['Today', dayName(new Date()) + (weather.summary ? ', ' + weather.summary : ''), `
-    ${store.get('tipSeen') ? '' : `<div class="card tip"><strong>New here?</strong><div style="font-size:15px">Tap + and type “milk” or “dentist Tuesday 3pm”, or tap the mic and say it.</div>
+    <div class="cols">${store.get('tipSeen') ? '' : `<div class="card tip full"><strong>New here?</strong><div style="font-size:15px">Tap + and type “milk” or “dentist Tuesday 3pm”, or tap the mic and say it.</div>
       <button class="link" onclick="go('Help')">Show me how</button><button class="link" style="color:var(--muted)" onclick="store.set('tipSeen', true); draw()">Got it</button></div>`}
     ${next ? `<button class="plain card next" onclick="showDay('${Quick.iso(new Date(next.start))}')"><small>${until}</small><b>${esc(next.title)}</b><small>${time(next.start)} to ${time(next.end)}, ${esc(next.feed)}</small></button>`
       : '<div class="card next"><b>Nothing coming up</b><small>Tap + to add something</small></div>'}
@@ -182,7 +183,7 @@ function today() {
     <div class="card"><h2>Chores today</h2>${chores.map(c => tickRow(choreStatus.doneToday.includes(c.id), c.title, memberName(c.memberId), `tick('chores', '${esc(c.id)}')`)).join('') || '<div class="empty">No chores today</div>'}</div>
     <div class="two"><button class="card" onclick="go('Meals')"><h2>Dinner</h2>${esc(dinner ? dinner.text : 'Not planned')}</button>
       <button class="card" onclick="go('Shopping')"><h2>Shopping</h2>${left ? left + ' to buy' : 'All done'}</button></div>
-    ${soon ? `<button class="plain card" onclick="go('Birthdays')">🎂 ${esc(soon.countdown)}</button>` : ''}`];
+    ${soon ? `<button class="plain card" onclick="go('Birthdays')">🎂 ${esc(soon.countdown)}</button>` : ''}</div>`];
 }
 async function answer(requestId, ok) {
   try { rewards = await call('/api/rewards', {action: 'decide', requestId, ok}); draw(); toast(ok ? 'Said yes' : 'Said no'); }
@@ -224,14 +225,14 @@ function calendar() {
   const view = calView(), month = view === 'Month', dates = calDates(), now = Quick.iso(new Date()), d = noon(day);
   const short = x => x.toLocaleDateString([], {day: 'numeric', month: 'short'});
   const title = month ? d.toLocaleDateString([], {month: 'long', year: 'numeric'}) : `${short(dates[0])} to ${short(dates[6])}`;
-  const cell = (x, i) => { const iso = Quick.iso(x); return `<button class="day${iso === now ? ' now' : ''}${month && x.getMonth() !== d.getMonth() ? ' other' : ''}" aria-pressed="${iso === day}" aria-label="${esc(dayName(x))}${onDay(iso).length ? ', has events' : ''}" onclick="pickDay('${iso}')">${i < 7 ? x.toLocaleDateString([], {weekday: 'short'}) : ''}<b>${x.getDate()}</b><i style="visibility:${onDay(iso).length ? 'visible' : 'hidden'}"></i></button>`; };
-  const section = iso => { const list = onDay(iso); return `<h2 class="date">${esc(dayName(noon(iso)))}${iso === now ? ', today' : ''}</h2>${list.map(eventCard).join('') || '<div class="note" style="margin-bottom:14px">Nothing planned</div>'}`; };
+  const cell = (x, i) => { const iso = Quick.iso(x); return `<button class="day${iso === now ? ' now' : ''}${month && x.getMonth() !== d.getMonth() ? ' other' : ''}" aria-pressed="${iso === day}" aria-label="${esc(dayName(x))}${onDay(iso).length ? ', has events' : ''}" onclick="pickDay('${iso}')">${i < 7 ? x.toLocaleDateString([], {weekday: 'short'}) : ''}<b>${x.getDate()}</b><i style="visibility:${onDay(iso).length ? 'visible' : 'hidden'}"></i>${month ? onDay(iso).slice(0, 3).map(([e]) => `<span class="ev" style="border-color:${esc(e.color)}">${esc(e.title)}</span>`).join('') + (onDay(iso).length > 3 ? `<span class="ev">+${onDay(iso).length - 3} more</span>` : '') : ''}</button>`; };
+  const section = iso => { const list = onDay(iso); return `<section><h2 class="date">${esc(dayName(noon(iso)))}${iso === now ? ', today' : ''}</h2>${list.map(eventCard).join('') || '<div class="note" style="margin-bottom:14px">Nothing planned</div>'}</section>`; };
   return ['Calendar', '', `
     <div class="views" role="group" aria-label="Show">${VIEWS.map(v => `<button aria-pressed="${v === view}" onclick="setView('${v}')">${v}</button>`).join('')}</div>
     <div class="period"><button class="ghost round" aria-label="Earlier" ${canMove(-1) ? '' : 'disabled'} onclick="moveCal(-1)">${svg(ICON.back)}</button><b>${esc(title)}</b>
       ${dates.some(x => Quick.iso(x) === now) ? '' : `<button class="ghost" onclick="pickDay('${now}')">Today</button>`}<button class="ghost round" aria-label="Later" ${canMove(1) ? '' : 'disabled'} onclick="moveCal(1)">${svg(ICON.on)}</button></div>
-    ${view === 'Week' ? dates.map(x => section(Quick.iso(x))).join('') : `<div class="days">${dates.map(cell).join('')}</div>${section(day)}`}
-    <button class="ghost" style="width:100%" onclick="newEvent()">Add with all the options</button>`];
+    ${view === 'Week' ? `<div class="week">${dates.map(x => section(Quick.iso(x))).join('')}</div>` : `<div class="${month ? 'month' : ''}"><div class="days">${dates.map(cell).join('')}</div>${section(day)}</div>`}
+    <button class="ghost options" onclick="newEvent()">Add with all the options</button>`];
 }
 /** Shows other dates, straight away if they are already here. */
 function showDates(change) {
@@ -270,10 +271,10 @@ function shopping() {
   const row = i => `<div style="display:flex;align-items:center">${tickRow(i.done, i.text, '', `listTick('${esc(i.id)}')`)}<button class="del" aria-label="More for ${esc(i.text)}" onclick="itemSheet('${esc(i.id)}')">⋯</button></div>`;
   return [esc(l.name), `${left.length} left${l.shop ? ', in the order you walk ' + l.shop : ''}`, `
     ${pageLists.length > 1 ? `<div class="strip">${pageLists.map(x => `<button aria-pressed="${x.id === l.id}" onclick="store.set('list', '${esc(x.id)}'); draw()">${esc(x.name)}</button>`).join('')}</div>` : ''}
- <label style="display:flex;align-items:center;gap:10px;font-size:15px">Shop<select style="margin:0;flex:1;min-width:0" onchange="listCall({action:'followShop', shopId: this.value})"><option value="">Any, not sorted by aisle</option>${shops.map(x => `<option value="${esc(x.id)}" ${x.id === l.shopId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
-    <form class="said" onsubmit="event.preventDefault(); addToList(this.item)"><input type="text" name="item" aria-label="Add to ${esc(l.name)}" placeholder="Add milk, eggs…" autocomplete="off"><button>Add</button></form>
-    ${[...groups].map(([a, items]) => `<div class="card">${a ? `<h2>${esc(a)}</h2>` : ''}${items.map(row).join('')}</div>`).join('') || '<div class="card empty">Nothing to get</div>'}
-    ${done.length ? `<div class="card"><h2>Done</h2>${done.map(row).join('')}<button class="ghost" style="width:100%;margin-top:8px" onclick="listCall({action:'clearDone'})">Clear done</button></div>` : ''}${listTools(l)}`];
+    <div class="tools"><label style="display:flex;align-items:center;gap:10px;font-size:15px">Shop<select style="margin:0;flex:1;min-width:0" onchange="listCall({action:'followShop', shopId: this.value})"><option value="">Any, not sorted by aisle</option>${shops.map(x => `<option value="${esc(x.id)}" ${x.id === l.shopId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+    <form class="said" onsubmit="event.preventDefault(); addToList(this.item)"><input type="text" name="item" aria-label="Add to ${esc(l.name)}" placeholder="Add milk, eggs…" autocomplete="off"><button>Add</button></form></div>
+    <div class="cols">${[...groups].map(([a, items]) => `<div class="card">${a ? `<h2>${esc(a)}</h2>` : ''}${items.map(row).join('')}</div>`).join('') || '<div class="card empty">Nothing to get</div>'}
+    ${done.length ? `<div class="card"><h2>Done</h2>${done.map(row).join('')}<button class="ghost" style="width:100%;margin-top:8px" onclick="listCall({action:'clearDone'})">Clear done</button></div>` : ''}${listTools(l)}</div>`];
 }
 const listTools = l => `<div class="card">${l ? `${menuRow('Shop', 'Your shops', 'Aisles for each shop, and photos of store maps')}` : ''}
     <button class="plain menu-row" onclick="newList()"><span class="what">New list</span></button>
@@ -310,14 +311,14 @@ async function itemSheet(id) {
 function kids() {
   const members = choreStatus.members, chores = todaysChores(), routines = todaysRoutines();
   return ['Kids', 'Today’s chores and routines', `
-    ${members.map(m => {
+    <div class="cols">${members.map(m => {
       const mine = chores.filter(c => c.memberId === m.id), habits = routines.filter(c => c.memberId === m.id), stars = choreStatus.stars[m.id] || 0, goal = choreStatus.goals[m.id] || 10;
       return `<div class="card"><div style="display:flex;align-items:center;gap:12px"><span class="face" style="background:${esc(m.color)};color:${textOn(m.color, 'auto')}" aria-hidden="true">${esc([...m.name][0] || '')}</span>
         <span class="what"><b style="font-size:19px">${esc(m.name)}</b><small>${rewards.rewards.length ? `${rewards.balances[m.id] || 0} stars to spend` : 'This week'}</small></span><span style="text-align:right"><b style="font-size:19px">${stars} / ${goal}</b><span class="note">stars</span></span></div>
         <div class="meter"><div style="background:${esc(m.color)};width:${Math.min(100, stars / goal * 100)}%"></div></div>
         ${mine.map(c => tickRow(choreStatus.doneToday.includes(c.id), `${c.icon || '⭐'} ${c.title}`, '', `tick('chores', '${esc(c.id)}')`)).join('')}
         ${habits.map(c => tickRow(routineStatus.doneToday.includes(c.id), `${c.icon || '✅'} ${c.title}`, c.section === 'anytime' ? '' : c.section, `tick('routines', '${esc(c.id)}')`)).join('')}
-        ${mine.length + habits.length ? '' : '<div class="note" style="margin-top:8px">Nothing to do today</div>'}</div>`; }).join('') || '<div class="card empty">Add your family first, under More, People.</div>'}
+        ${mine.length + habits.length ? '' : '<div class="note" style="margin-top:8px">Nothing to do today</div>'}</div>`; }).join('') || '<div class="card empty">Add your family first, under More, People.</div>'}</div>
     <div class="btnrow">${['Chores', 'Routines', 'Rewards'].map(n => `<button class="ghost" style="padding:12px 6px" onclick="go('${n}')">${n}</button>`).join('')}</div>`];
 }
 
@@ -326,15 +327,15 @@ function more() {
   const ready = aiState.enabled && aiState.hasKey, cals = feeds.length;
   const group = (name, rows) => `<div class="card" style="padding-bottom:4px"><h2>${name}</h2>${rows.map(([id, note]) => menuRow(id, MAIN[id] ? id : PAGES[id][0], note)).join('')}</div>`;
   const hidden = ['Calendar', 'Shopping', 'Kids', 'Today'].filter(n => !bottom().includes(n));
-  return ['More', '', (hidden.length ? group('Not in your bottom menu', hidden.map(n => [n, ''])) : '') +
+  return ['More', '', '<div class="cols">' + (hidden.length ? group('Not in your bottom menu', hidden.map(n => [n, ''])) : '') +
     group('Plan', [['Meals', 'This week, and your recipes'], ['Routines', 'Morning, afternoon and evening habits'], ['Chores', 'Jobs, days and alarm times'], ['Rewards', 'What stars can buy'], ['Birthdays', 'With ages and a countdown'], ['Timers', 'Homework, cooking, screen time']]) +
     group('Settings', [['Alarms', el('alarmToggle').checked ? 'On' : 'Off'], ['People', 'Names, colours and PINs'], ['Calendars', cals ? `${cals} calendar${cals === 1 ? '' : 's'}, and two-way sync` : 'Add your first calendar'], ['Screen', 'Theme, size, weather, idle screen'], ['Tabs', 'What the Portal shows'], ['Lock', 'Paired phones and kid lock'], ['Backup', 'Google Drive, or a file'], ['Portals', 'Sync, or move to a new one'], ['AI', ready ? 'On' : 'Off. The mic needs this']]) +
-    group('This phone', [['Menu', bottom().join(', ')], ['Help', 'How everything works, with examples']])];
+    group('This phone', [['Menu', bottom().join(', ')], ['Help', 'How everything works, with examples']]) + '</div>'];
 }
 const menuEditor = () => { const now = bottom(); return `<div class="card"><h2>Pick up to 4. More is always there.</h2>${CHOICES.map(n => { const on = now.includes(n), full = !on && now.length >= 4;
   return `<label class="tick" style="font-size:17px;color:var(--ink)"><span class="what">${n}<small>${on ? 'Button ' + (now.indexOf(n) + 1) : full ? 'Turn another off first' : ''}</small></span><input type="checkbox" style="width:24px;height:24px" ${on ? 'checked' : ''} ${full || (on && now.length === 1) ? 'disabled' : ''} onchange="setMenu('${n}', this.checked)"></label>`; }).join('')}</div>`; };
 function setMenu(name, on) { store.set('menu', on ? [...bottom(), name] : bottom().filter(n => n !== name)); tab = 'More'; draw(); }
-const helpPage = () => HELP.map(([name, ...rows]) => `<div class="card"><h2>${name}</h2>${rows.map(([a, b]) => `<div class="what" style="padding:8px 0">${a}<small>${b}</small></div>`).join('')}</div>`).join('');
+const helpPage = () => '<div class="cols">' + HELP.map(([name, ...rows]) => `<div class="card"><h2>${name}</h2>${rows.map(([a, b]) => `<div class="what" style="padding:8px 0">${a}<small>${b}</small></div>`).join('')}</div>`).join('') + '</div>';
 function helpSheet() {
   const p = page();
   sheet(`<h2>${MAIN[p] ? p : PAGES[p][0]}</h2><div class="tips">${(TIPS[p] || [PAGES[p][1], 'Changes show on the Portal within seconds.']).map(t => `<p>${t}</p>`).join('')}</div>
@@ -513,7 +514,6 @@ async function secureSheet() {
 }
 
 // ----- start -----
-el('float').innerHTML = `<button class="mic" aria-label="Say it" onclick="talk()">${svg(ICON.mic, 26)}</button><button aria-label="Add something" onclick="addSheet()">${svg(ICON.plus, 28)}</button>`;
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 setInterval(() => { if (!document.hidden && el('sheet').hidden && !document.activeElement?.matches('#screen input')) refresh(); }, 60000);
 loadAll();
