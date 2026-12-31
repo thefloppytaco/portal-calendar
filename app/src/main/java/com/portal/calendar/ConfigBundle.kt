@@ -26,7 +26,7 @@ object ConfigBundle {
     private val DATA_FILES = listOf(
         "members.json", "lists.json", "chores.json", "chore_done.json",
         "star_goals.json", "chore_history.json", "mealplan.json",
-        "recipes.json", "magic_done.json", "routines.json", "routine_done.json") + Rewards.FILES
+        "recipes.json", "magic_done.json", "routines.json", "routine_done.json", Birthdays.FILE) + Rewards.FILES
 
     fun export(ctx: Context): String {
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

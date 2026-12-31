@@ -58,6 +58,8 @@ other in step over Wi-Fi — no account, no cloud.
   to start, when they should be done, or both, and stay quiet once ticked off. Off by default; turn it on per Portal in Settings.
   On Android 10 Portals, Settings also asks for "display over other apps", so the Stop
   button can appear while another app or the screensaver is showing.
+- **Birthdays** — add them once on the setup page; they show every year with the age, and
+  the board counts down the last 30 days.
 - **Weather** — free Open-Meteo forecasts: current conditions in the sidebar, daily
   highs in the week header, an hour-accurate forecast on each event.
 
