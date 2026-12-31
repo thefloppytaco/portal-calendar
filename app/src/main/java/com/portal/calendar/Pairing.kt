@@ -29,13 +29,11 @@ object Pairing {
 
     fun required(ctx: Context): Boolean = prefs(ctx).getBoolean(REQUIRED, false)
 
-    private fun devices(ctx: Context) = JSONArray(prefs(ctx).getString(DEVICES, "[]"))
-
     private fun save(ctx: Context, list: List<JSONObject>) {
         prefs(ctx).edit().putString(DEVICES, JSONArray(list).toString()).commit()
     }
 
-    private fun list(ctx: Context) = devices(ctx).let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+    private fun list(ctx: Context) = JSONArray(prefs(ctx).getString(DEVICES, "[]")).objects()
 
     fun setRequired(ctx: Context, on: Boolean) {
         prefs(ctx).edit().putBoolean(REQUIRED, on).commit()

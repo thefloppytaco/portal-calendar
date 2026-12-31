@@ -37,11 +37,8 @@ object Timers {
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("config", Context.MODE_PRIVATE)
 
-    fun all(ctx: Context): List<KitchenTimer> {
-        val a = JSONArray(prefs(ctx).getString(PREF, "[]"))
-        return (0 until a.length()).map { a.getJSONObject(it) }.map {
-            KitchenTimer(it.getString("id"), it.getString("label"), it.getLong("end"), it.getLong("left"))
-        }
+    fun all(ctx: Context): List<KitchenTimer> = JSONArray(prefs(ctx).getString(PREF, "[]")).objects().map {
+        KitchenTimer(it.getString("id"), it.getString("label"), it.getLong("end"), it.getLong("left"))
     }
 
     @Synchronized

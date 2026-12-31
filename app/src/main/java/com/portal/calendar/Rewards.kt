@@ -20,8 +20,6 @@ object Rewards {
 
     private const val KEEP_MS = 60L * 24 * 3600 * 1000
 
-    private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
-
     private fun balances(ctx: Context): Map<String, Int> = StarBalance.of(
         Data.readArray(ctx, BANK).objects().associate { it.optString("memberId") to it.optInt("stars") },
         Chores.starLog(ctx),
@@ -60,10 +58,7 @@ object Rewards {
                     .put("icon", action.optString("icon").ifEmpty { "🎁" })
                     .put("cost", action.getInt("cost").coerceIn(1, 999))) }
             }
-            "deleteReward" -> Data.mutate(ctx, FILE) { arr ->
-                for (i in arr.length() - 1 downTo 0)
-                    if (arr.getJSONObject(i).optString("id") == action.getString("rewardId")) arr.remove(i)
-            }
+            "deleteReward" -> Data.mutate(ctx, FILE) { it.removeId(action.getString("rewardId")) }
             "request" -> {
                 val member = Members.byId(ctx, action.getString("memberId"))
                     ?: throw IllegalArgumentException("that person isn't in the family any more")

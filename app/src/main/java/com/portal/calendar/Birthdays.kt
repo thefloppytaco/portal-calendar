@@ -35,11 +35,9 @@ object Birthdays {
     private const val SOON_DAYS = 30L
     private val COLOR = Color.parseColor("#C2477F")
 
-    private fun all(ctx: Context): List<Birthday> = Data.readArray(ctx, FILE).let { a ->
-        (0 until a.length()).map { a.getJSONObject(it) }.map {
-            Birthday(it.getString("name"), MonthDay.of(it.getInt("month"), it.getInt("day")),
-                it.optInt("year").takeIf { y -> y > 0 })
-        }
+    private fun all(ctx: Context): List<Birthday> = Data.readArray(ctx, FILE).objects().map {
+        Birthday(it.getString("name"), MonthDay.of(it.getInt("month"), it.getInt("day")),
+            it.optInt("year").takeIf { y -> y > 0 })
     }
 
     /** All-day events between two moments, for the calendar views. */
@@ -86,10 +84,7 @@ object Birthdays {
                     .put("name", name).put("month", date.monthValue).put("day", date.dayOfMonth)
                     .put("year", if (action.optBoolean("showAge", true)) date.year else 0)) }
             }
-            "delete" -> Data.mutate(ctx, FILE) { arr ->
-                for (i in arr.length() - 1 downTo 0)
-                    if (arr.getJSONObject(i).optString("id") == action.getString("id")) arr.remove(i)
-            }
+            "delete" -> Data.mutate(ctx, FILE) { it.removeId(action.getString("id")) }
             else -> throw IllegalArgumentException("unknown action")
         }
         FamilySync.pushIfSpoke(ctx, "birthdays", action.toString())

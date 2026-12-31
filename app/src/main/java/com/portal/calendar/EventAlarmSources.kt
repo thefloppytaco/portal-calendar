@@ -74,9 +74,7 @@ class EventAlarmSources(private val ctx: Context, private val settings: EventAla
                       memberOn: (JSONObject, String) -> String = { o, _ -> o.optString("memberId") }): List<Task> {
         val o = JSONObject(status)
         val done = o.getJSONArray("doneToday").strings()
-        val all = o.getJSONArray(key)
-        return (0 until all.length()).map { all.getJSONObject(it) }
-            .map { Task(it, it.optString("id") in done, dueOn, memberOn) }
+        return o.getJSONArray(key).objects().map { Task(it, it.optString("id") in done, dueOn, memberOn) }
     }
 
     private companion object {

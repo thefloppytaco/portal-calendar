@@ -54,13 +54,11 @@ object DriveFiles {
     }
 
     /** Every backup in the account, newest first, from any Portal signed in with this client. */
-    fun copies(ctx: Context): List<Copy> {
-        val files = query(ctx, "appProperties has { key='portalhub' and value='backup' }")
-        return (0 until files.length()).map { files.getJSONObject(it) }.map {
+    fun copies(ctx: Context): List<Copy> =
+        query(ctx, "appProperties has { key='portalhub' and value='backup' }").objects().map {
             Copy(it.getString("id"), it.optString("name"), it.optString("createdTime"),
                 it.optJSONObject("appProperties")?.optString("device").orEmpty())
         }
-    }
 
     private fun folder(ctx: Context): String {
         val found = query(ctx, "mimeType='$FOLDER_TYPE' and appProperties has { key='portalhub' and value='folder' }")

@@ -72,7 +72,7 @@ object Aisles {
     private const val MAX_AISLES = 60
     private const val MAX_SHOPS = 12
 
-    private fun parse(a: JSONArray) = (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
+    private fun parse(a: JSONArray) = a.objects().map { o ->
         val words = o.optJSONArray("words") ?: JSONArray()
         Aisle(o.getString("name").trim(), (0 until words.length()).map { words.getString(it).trim() }
             .filter { it.isNotEmpty() }.distinct())
@@ -86,10 +86,9 @@ object Aisles {
         JSONObject().put("id", shop.id).put("name", shop.name).put("aisles", toJson(shop.aisles))
 
     /** Always at least one shop, so there's something to rename. */
-    fun shops(ctx: Context): List<Shop> = Data.readArray(ctx, FILE).let { a ->
-        (0 until a.length()).map { a.getJSONObject(it) }
-            .map { Shop(it.getString("id"), it.getString("name"), parse(it.getJSONArray("aisles"))) }
-    }.ifEmpty { listOf(Shop("main", "My shop", DEFAULTS)) }
+    fun shops(ctx: Context): List<Shop> = Data.readArray(ctx, FILE).objects()
+        .map { Shop(it.getString("id"), it.getString("name"), parse(it.getJSONArray("aisles"))) }
+        .ifEmpty { listOf(Shop("main", "My shop", DEFAULTS)) }
 
     private fun shop(ctx: Context, id: String) = shops(ctx).find { it.id == id }
         ?: throw IllegalArgumentException("that shop has been removed")
@@ -150,14 +149,13 @@ object Aisles {
      * A list whose shop has been removed goes back to its own order.
      */
     fun arrange(ctx: Context, lists: JSONArray): JSONArray {
-        val following = (0 until lists.length()).map { lists.getJSONObject(it) }.filter { it.optString("shopId").isNotEmpty() }
+        val following = lists.objects().filter { it.optString("shopId").isNotEmpty() }
         if (following.isEmpty()) return lists
         val shops = shops(ctx)
         for (list in following) {
             val shop = shops.find { it.id == list.getString("shopId") }
             if (shop == null) { list.remove("shopId"); continue }
-            val items = list.getJSONArray("items")
-            list.put("shop", shop.name).put("items", JSONArray((0 until items.length()).map { items.getJSONObject(it) }
+            list.put("shop", shop.name).put("items", JSONArray(list.getJSONArray("items").objects()
                 .map { it to AisleMatcher.find(it.optString("text"), shop.aisles) }
                 .sortedBy { (_, i) -> if (i < 0) shop.aisles.size else i }
                 .map { (item, i) -> item.put("aisle", shop.aisles.getOrNull(i)?.name ?: OTHER) }))
@@ -203,8 +201,7 @@ object Aisles {
         val reply = JSONObject(Gemini.generate(ctx, prompt, Base64.encodeToString(file.readBytes(), Base64.NO_WRAP), "image/jpeg"))
         val found = reply.optJSONArray("aisles") ?: JSONArray()
         if (found.length() == 0) throw IllegalArgumentException("no aisles found in that photo")
-        return JSONObject().put("aisles", toJson(merge(current, (0 until found.length()).map {
-            val o = found.getJSONObject(it)
+        return JSONObject().put("aisles", toJson(merge(current, found.objects().map { o ->
             fun strings(key: String) = (o.optJSONArray(key) ?: JSONArray()).let { a -> (0 until a.length()).map(a::getString) }
             Suggested(o.optString("name").trim(), strings("sections"), strings("words"))
         }))).toString()

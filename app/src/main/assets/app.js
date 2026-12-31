@@ -64,8 +64,8 @@ async function call(path, body) {
 }
 const dayName = (d, style = 'long') => d.toLocaleDateString([], {weekday: style, day: 'numeric', month: style === 'long' ? 'long' : 'short'});
 const time = ms => new Date(ms).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
-const friendly = iso => { const d = new Date(iso + 'T12:00'), n = new Date(); return iso === Quick.iso(n) ? 'today' : iso === Quick.iso(Quick.plus(n, 1)) ? 'tomorrow' : dayName(d); };
-const dateOrder = () => new Intl.DateTimeFormat().formatToParts(new Date()).findIndex(p => p.type === 'day') < new Intl.DateTimeFormat().formatToParts(new Date()).findIndex(p => p.type === 'month');
+const friendly = iso => { const d = noon(iso), n = new Date(); return iso === Quick.iso(n) ? 'today' : iso === Quick.iso(Quick.plus(n, 1)) ? 'tomorrow' : dayName(d); };
+const dayFirst = () => new Intl.DateTimeFormat().formatToParts().find(p => /day|month/.test(p.type)).type === 'day';
 
 let toastTimer;
 /** A line at the bottom, with an optional button such as Undo. */
@@ -152,13 +152,10 @@ const addButtons = `<div id="float"><button class="mic" aria-label="Say it" oncl
 const helpButton = '<button class="ghost round" aria-label="Help with this screen" onclick="helpSheet()">?</button>';
 
 // ----- Today -----
-const todaysChores = () => {
+/** The chores or routine items that are for today. */
+const forToday = items => {
   const now = new Date(), iso = Quick.iso(now);
-  return choreStatus.chores.filter(c => c.oneTime ? c.date === iso : (c.days || []).includes(now.getDay() + 1));
-};
-const todaysRoutines = () => {
-  const now = new Date(), iso = Quick.iso(now);
-  return routineStatus.items.filter(c => c.oneTime ? c.date === iso : (c.days || []).includes(now.getDay() + 1));
+  return items.filter(c => c.oneTime ? c.date === iso : (c.days || []).includes(now.getDay() + 1));
 };
 function today() {
   const now = Date.now(), iso = Quick.iso(new Date());
@@ -168,7 +165,7 @@ function today() {
   const until = !next ? '' : mins <= 0 ? 'Now' : mins < 60 ? `Next, in ${mins} minute${mins === 1 ? '' : 's'}` : Quick.iso(new Date(next.start)) === iso ? 'Next today' : 'Next, ' + friendly(Quick.iso(new Date(next.start)));
   const asks = rewards.requests.filter(q => q.status === 'pending');
   const who = id => (rewards.members.find(m => m.id === id) || {name: 'Someone'}).name;
-  const chores = todaysChores(), dinner = mealState.plan.find(m => m.date === iso && m.slot === 'dinner');
+  const chores = forToday(choreStatus.chores), dinner = mealState.plan.find(m => m.date === iso && m.slot === 'dinner');
   const list = shoppingList(), left = list ? list.items.filter(i => !i.done).length : 0;
   const soon = birthdays[0];
   return ['Today', dayName(new Date()) + (weather.summary ? ', ' + weather.summary : ''), `
@@ -190,12 +187,12 @@ async function answer(requestId, ok) {
   catch (e) { toast(e.message); refresh(); }
 }
 async function tick(kind, id, undoing) {
-  const chores = kind === 'chores', status = () => chores ? choreStatus : routineStatus;
+  const chores = kind === 'chores';
   try {
     const st = await call('/api/' + kind, {action: 'toggle', [chores ? 'choreId' : 'itemId']: id});
     if (chores) choreStatus = st; else routineStatus = st;
     const item = (chores ? st.chores : st.items).find(c => c.id === id);
-    if (status().doneToday.includes(id) && !undoing) toast(`${item?.title ?? 'Item'} ticked off`, 'Undo', () => tick(kind, id, true));
+    if (st.doneToday.includes(id) && !undoing) toast(`${item?.title ?? 'Item'} ticked off`, 'Undo', () => tick(kind, id, true));
     if (chores) LOAD.rewards().then(draw, () => {});
     draw();
   } catch (e) { toast(e.message); }
@@ -236,9 +233,9 @@ function calendar() {
 }
 /** Shows other dates, straight away if they are already here. */
 function showDates(change) {
-  const before = String(calDates()[0]) + calDates().length;
+  const before = String(calDates());
   change(); draw();
-  if (String(calDates()[0]) + calDates().length !== before) refresh();
+  if (String(calDates()) !== before) refresh();
 }
 const setView = v => showDates(() => store.set('calView', v));
 const pickDay = iso => showDates(() => { day = iso; });
@@ -309,7 +306,7 @@ async function itemSheet(id) {
 
 // ----- Kids -----
 function kids() {
-  const members = choreStatus.members, chores = todaysChores(), routines = todaysRoutines();
+  const members = choreStatus.members, chores = forToday(choreStatus.chores), routines = forToday(routineStatus.items);
   return ['Kids', 'Today’s chores and routines', `
     <div class="cols">${members.map(m => {
       const mine = chores.filter(c => c.memberId === m.id), habits = routines.filter(c => c.memberId === m.id), stars = choreStatus.stars[m.id] || 0, goal = choreStatus.goals[m.id] || 10;
@@ -377,17 +374,17 @@ async function understand() {
   if (!text) return show('typedMsg', 'Type something first', false);
   let members = [];
   if (kind === 'Chore' || kind === 'Routine') try { members = await call('/api/members'); } catch (e) { return show('typedMsg', e.message, false); }
-  const q = Quick.parse(kind, text, {members, dayFirst: dateOrder()});
+  const q = Quick.parse(kind, text, {members, dayFirst: dayFirst()});
   if (kind === 'Shopping') return saveTyped(q);
   if (!q.title) return show('typedMsg', 'What is it called?', false);
   if (kind === 'Birthday' && !q.date) return show('typedMsg', 'Add the date, such as 12 January 2018', false);
   if (q.memberId !== undefined && !members.length) return show('typedMsg', 'Add your family first, under More, People', false);
   const line = {
-    Event: () => `${dayName(new Date(q.date + 'T12:00'))}${q.allDay ? ', all day' : `, ${q.time}, ${q.durationMins % 60 ? q.durationMins + ' minutes' : q.durationMins / 60 + ' hour' + (q.durationMins === 60 ? '' : 's')}`}${q.repeat ? ', repeats ' + q.repeat : ''}`,
+    Event: () => `${dayName(noon(q.date))}${q.allDay ? ', all day' : `, ${q.time}, ${q.durationMins % 60 ? q.durationMins + ' minutes' : q.durationMins / 60 + ' hour' + (q.durationMins === 60 ? '' : 's')}`}${q.repeat ? ', repeats ' + q.repeat : ''}`,
     Chore: () => q.days ? DAY_WORDS(q.days) : friendly(q.date),
     Routine: () => `${q.section === 'anytime' ? 'any time' : q.section}, ${DAY_WORDS(q.days)}`,
     Meal: () => `${q.slot}, ${friendly(q.date)}`,
-    Birthday: () => new Date(q.date + 'T12:00').toLocaleDateString([], {day: 'numeric', month: 'long', ...(q.showAge ? {year: 'numeric'} : {})})}[kind]();
+    Birthday: () => noon(q.date).toLocaleDateString([], {day: 'numeric', month: 'long', ...(q.showAge ? {year: 'numeric'} : {})})}[kind]();
   sheet(`<h2>${esc(q.title)}</h2><div style="font-size:17px;margin-bottom:12px">${esc(line[0].toUpperCase() + line.slice(1))}</div>
     ${q.memberId === undefined ? '' : `<label>Who<select id="who">${q.memberId ? '' : '<option value="">Choose someone</option>'}${members.map(m => `<option value="${esc(m.id)}" ${m.id === q.memberId ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>`}
     <div id="typedMsg" class="msgline"></div><button class="wide" id="tyAdd">Add it</button>

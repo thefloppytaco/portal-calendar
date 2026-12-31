@@ -56,8 +56,7 @@ object Chores {
 
         // Shared chores show whoever's turn it is, so everything downstream just sees memberId.
         val whose = turnResolver(ctx)
-        for (i in 0 until chores.length())
-            chores.getJSONObject(i).let { it.put("memberId", whose(it, today)) }
+        chores.objects().forEach { it.put("memberId", whose(it, today)) }
 
         val choreMember = HashMap<String, String>()
         for (i in 0 until chores.length()) {
@@ -207,10 +206,7 @@ object Chores {
                 val key = if (action.getString("edge") == "Start") "alarmStart" else "alarmEnd"
                 val time = EventAlarmPlan.checkTime(action.getString("time"))
                 Data.mutate(ctx, FILE) { arr ->
-                    for (i in 0 until arr.length()) {
-                        val c = arr.getJSONObject(i)
-                        if (c.optString("id") == id) c.put(key, time)
-                    }
+                    arr.objects().find { it.optString("id") == id }?.put(key, time)
                 }
             }
             "setGoal" -> {
@@ -259,9 +255,7 @@ object Chores {
     }
 
     /** Who earned each logged star, for the [Rewards] balance. */
-    fun starLog(ctx: Context): List<String> = Data.readArray(ctx, DONE).let { done ->
-        (0 until done.length()).map { done.getJSONObject(it).optString("memberId") }
-    }
+    fun starLog(ctx: Context): List<String> = Data.readArray(ctx, DONE).objects().map { it.optString("memberId") }
 
     /** Old completions leave the log, but the stars stay spendable. */
     private fun prune(ctx: Context, done: JSONArray) {

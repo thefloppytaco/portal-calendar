@@ -47,7 +47,7 @@ object EventEdits {
         return events.map { ev ->
             val edit = all.optJSONObject(ev.uid)?.takeIf { it.optLong("at") > cut } ?: return@map ev
             val new = edit.getJSONObject("new")
-            val old = edit.getJSONArray("old").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+            val old = edit.getJSONArray("old").objects()
             when {
                 ev.recurring ->
                     if (old.any { it.getString("title") == ev.title }) ev.copy(title = new.getString("title")) else ev

@@ -504,7 +504,7 @@ class BoardController(private val baseCtx: Context) {
             val kid = Members.byId(ctx, id)
             askPin(Members.pin(ctx, id), "${kid?.name}'s PIN ⭐", action)
         }, asParent = { requirePin(it) })
-        root.addView(rewardsOverlay.view, FrameLayout.LayoutParams(MATCH, MATCH))
+        root.addView(rewardsOverlay.overlay, FrameLayout.LayoutParams(MATCH, MATCH))
         routineOverlay = buildRoutineOverlay()
         root.addView(routineOverlay, FrameLayout.LayoutParams(MATCH, MATCH))
         mealAiOverlay = buildMealAiOverlay()
