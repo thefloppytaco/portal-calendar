@@ -210,7 +210,10 @@ object FamilySync {
             val cur = File(ctx.filesDir, name).let { if (it.exists()) it.readText() else "" }
             if (incoming != cur) { Data.writeRaw(ctx, name, incoming); changed = true }
         }
-        if (changed) App.instance.onMain { App.instance.notifyDataChanged() }
+        if (changed) {
+            App.instance.onMain { App.instance.notifyDataChanged() }
+            Aisles.dropOldMaps(ctx)
+        }
     }
 
     /** Mirror-all: pull the hub's whole config bundle (feeds, theme, creds…), keeping local identity. */

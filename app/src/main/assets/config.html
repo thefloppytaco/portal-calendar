@@ -216,7 +216,7 @@
     <div class="btnrow" style="margin-top:10px;">
       <button class="ghost" onclick="aisles.push({name:'', words:[]}); renderAisles()">+ Add aisle</button>
       <button class="ghost" onclick="if (confirm('Go back to the standard aisles? Your changes to them will be lost.')) aisleAct({action:'reset', shopId}, 'Standard aisles restored')">Reset</button>
-      <button onclick="aisleAct({action:'save', shopId, name: document.getElementById('shopName').value, aisles}, 'Saved ✓')">Save shop</button>
+      <button onclick="aisleAct({action:'save', shopId, name: document.getElementById('shopName').value, aisles, base: savedAisles}, 'Saved ✓')">Save shop</button>
     </div>
     <button class="ghost" id="shopDelete" style="width:100%;margin-top:10px;" onclick="removeShop()">Remove this shop</button>
     <div id="aisleMsg" class="msgline"></div>
@@ -1259,12 +1259,13 @@ function renderListsP(){
 }
 
 // ----- shops and their aisles -----
-let shops = [], shopId = '', aisles = [];
+let shops = [], shopId = '', aisles = [], savedAisles = []; // aisles is being edited, savedAisles is what it started from
 function applyShops(list){
   shops = list;
   const st = shops.find(s => s.id === shopId) || shops[0];
   shopId = st.id;
-  aisles = st.aisles.map(a => ({...a}));
+  savedAisles = st.aisles;
+  aisles = savedAisles.map(a => ({...a}));
   document.getElementById('shopPick').innerHTML = shops.map(s => `<option value="${esc(s.id)}" ${s.id === shopId ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
   document.getElementById('shopName').value = st.name;
   document.getElementById('shopDelete').style.display = shops.length > 1 ? '' : 'none';
@@ -1321,12 +1322,17 @@ function moveAisle(i, by){
   aisles.splice(i + by, 0, aisles.splice(i, 1)[0]);
   renderAisles();
 }
-async function fillAisles(sel){
+function fillAisles(sel){
   if (sel.options.length > 1) return;
   // The saved aisles, as the ones being edited below may not exist yet.
-  (await shopCall('/api/aisles')).shops.find(s => s.id === sel.dataset.shop).aisles.forEach(a => sel.add(new Option(a.name)));
+  shops.find(s => s.id === sel.dataset.shop)?.aisles.forEach(a => sel.add(new Option(a.name)));
 }
 async function moveItem(sel){
+  // Moving reloads the shop below, which would drop anything not saved yet.
+  if (JSON.stringify(aisles) !== JSON.stringify(savedAisles) || document.getElementById('shopName').value !== shops.find(s => s.id === shopId).name) {
+    sel.selectedIndex = 0;
+    return show('listsMsg', 'Save your changes to the shop below first', false);
+  }
   try {
     await shopCall('/api/aisles', {action:'move', shopId: sel.dataset.shop, text: sel.dataset.text, aisle: sel.value});
     show('listsMsg', `${sel.dataset.text} will always go in ${sel.value}`, true);
@@ -1334,7 +1340,7 @@ async function moveItem(sel){
   } catch(e){ show('listsMsg', e.message, false); }
 }
 async function setMap(image){
-  try { applyMap((await shopCall('/api/aisles/map', {shopId, image})).shops.find(s => s.id === shopId)); show('aisleMsg', image ? 'Photo saved' : '', true); }
+  try { shops = (await shopCall('/api/aisles/map', {shopId, image})).shops; applyMap(shops.find(s => s.id === shopId)); show('aisleMsg', image ? 'Photo saved' : '', true); }
   catch(e){ show('aisleMsg', e.message, false); }
 }
 function uploadMap(input){
@@ -1355,9 +1361,12 @@ function uploadMap(input){
   img.src = URL.createObjectURL(file);
 }
 async function readMap(){
+  const id = shopId;
   show('aisleMsg', '✨ Reading the map…', true);
   try {
-    aisles = (await shopCall('/api/aisles/read', {shopId})).aisles; renderAisles();
+    const read = (await shopCall('/api/aisles/read', {shopId})).aisles;
+    if (id !== shopId) return show('aisleMsg', '', true); // another shop was picked meanwhile
+    aisles = read; renderAisles();
     show('aisleMsg', 'Check the aisles above, then tap Save shop', true);
   } catch(e){ show('aisleMsg', e.message, false); }
 }
