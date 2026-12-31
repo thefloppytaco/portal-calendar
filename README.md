@@ -119,6 +119,11 @@ and no account — just your Wi-Fi.
 ### 🛡 Family-proofing
 - **Kid lock** — an optional 4-digit PIN gates adding, Settings, and deletions on
   the touchscreen, while chore and list check-offs stay kid-friendly.
+- **Paired phones (optional)** — turn it on in Settings and only phones that have
+  scanned the code on the board can open the setup page. Remove a phone any time; a
+  Portal that follows this one pairs with the same code, and its own page is locked too.
+  Pair two devices if you use a kid-lock PIN: with the PIN forgotten and no paired phone
+  left, the only way back in is clearing the app's data.
 - **Idle screen, your call** — keep the calendar up as a true always-on display,
   **or** let it hand off to the Portal's screensaver after a few idle minutes (gentler
   on the panel; a tap brings the board right back), or leave it off entirely.
@@ -273,8 +278,10 @@ bootloader. The design works within that:
 
 Calendar URLs, the iCloud / CalDAV password, Google OAuth tokens, and the
 optional Gemini key live only in the app's private storage on the Portal. Treat
-secret calendar links like passwords. The setup page is unauthenticated by design —
-anyone on your Wi-Fi can open it — so treat your home network accordingly. The
+secret calendar links like passwords. By default anyone on
+your Wi-Fi can open the setup page, including the export code with those credentials;
+turn on **Paired phones** in Settings to limit it to phones you have paired. Pages are
+plain HTTP either way, so treat your home network accordingly. The
 optional usage-stats permission is used solely to detect the stock photo frame.
 
 ## License

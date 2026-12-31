@@ -375,6 +375,14 @@
       <div id="syncDiscovered" style="font-size:13px;color:#737983;margin-bottom:6px;"></div>
       <label style="font-size:13px;color:#737983;">Hub address (leave blank to auto-find)</label>
       <input type="text" id="syncHub" placeholder="192.168.1.42" onchange="saveSync()" style="width:100%;">
+      <div id="syncLocked" style="display:none;margin-top:10px;">
+        <label style="font-size:13px;color:#b3402f;">The hub only talks to paired devices. Tap ⚙ Settings on the hub and enter its pairing code:</label>
+        <div class="row2">
+          <input type="text" id="syncCode" placeholder="1234 5678" inputmode="numeric" autocomplete="off" style="margin:0;">
+          <button class="ghost" style="flex:none;" onclick="pairHub()">Pair</button>
+        </div>
+        <div style="font-size:12px;color:#8b949e;margin-top:4px;">Pairing also locks this Portal's page to paired phones, because it can then read and change the hub's data. This phone stays paired.</div>
+      </div>
       <label style="display:flex;align-items:center;gap:10px;font-size:14px;margin-top:12px;">
         <input type="checkbox" id="syncMirror" onchange="saveSync()" style="width:20px;height:20px;flex:none;">
         Also mirror the hub's calendars &amp; settings
@@ -437,6 +445,17 @@
     </div>
     <div style="font-size:13px;color:#737983;margin-top:6px;">With a PIN set, adding events, opening Settings, and deleting lists on the Portal's touchscreen ask for it. Kids can still check off chores and list items. This page stays unlocked.</div>
     <div id="pinMsg" class="msgline"></div>
+  </div>
+
+  <div class="card" data-tab="settings">
+    <strong>Paired phones</strong>
+    <label class="switchrow" style="display:flex;align-items:center;gap:10px;margin-top:10px;font-size:15px;color:#333a45;">
+      <input type="checkbox" id="pairToggle" onchange="setPairing(this.checked)" style="width:22px;height:22px;flex:none;">
+      Only let paired phones use this page
+    </label>
+    <div style="font-size:13px;color:#737983;margin-top:8px;">Off, anyone on your Wi-Fi can open this page, and the backup code on it includes your accounts. On, a phone has to scan the code on the Portal once: tap <strong>⚙ Settings</strong> on the board to show it.</div>
+    <div id="pairList"></div>
+    <div id="pairMsg" class="msgline"></div>
   </div>
 
   <div class="card" data-tab="settings">
@@ -899,6 +918,7 @@ async function toggleEffects(){
 }
 
 function applySync(st){
+  document.getElementById('syncLocked').style.display = st.hubLocked ? 'block' : 'none';
   document.querySelectorAll('input[name=syncRole]').forEach(r => r.checked = (r.value === st.role));
   const hub = document.getElementById('syncHub');
   if (document.activeElement !== hub) hub.value = st.manualHub || '';
@@ -921,6 +941,44 @@ async function loadSync(){
   try { applySync(await (await fetch('/api/familysync')).json()); }
   catch(e){ /* page still usable without it */ }
 }
+
+async function pairHub(){
+  try {
+    const r = await fetch('/api/familysync', {method:'POST',
+      body: JSON.stringify({hubCode: document.getElementById('syncCode').value})});
+    const st = await r.json();
+    if (!r.ok) throw new Error(st.error || 'failed');
+    document.getElementById('syncCode').value = '';
+    applySync(st);
+    loadPairing(); // this Portal's own lock is on now
+    show('syncMsg', '✓ Paired with the hub', true);
+  } catch(e){ show('syncMsg', e.message, false); }
+}
+
+// ----- paired phones -----
+async function loadPairing(){
+  try {
+    const st = await (await fetch('/api/pairing')).json();
+    document.getElementById('pairToggle').checked = st.required;
+    document.getElementById('pairList').innerHTML = !st.required ? '' : st.devices.map(d => `
+      <div class="row2" style="align-items:center;margin-top:10px;">
+        <span style="flex:1;font-size:15px;">${esc(d.name)}${d.me ? ' <strong>(this one)</strong>' : ''}
+          <span style="font-size:12px;color:#8b949e;">since ${new Date(d.at).toLocaleDateString()}</span></span>
+        ${d.me ? '' : `<button class="ghost" style="flex:none;" onclick="unpair('${esc(d.id)}')">Remove</button>`}
+      </div>`).join('');
+  } catch(e){}
+}
+async function postPairing(body, done){
+  try {
+    const r = await fetch('/api/pairing', {method:'POST', body: JSON.stringify(body)});
+    if (!r.ok) throw new Error((await r.json()).error || 'failed');
+    show('pairMsg', done, true);
+  } catch(e){ show('pairMsg', e.message, false); }
+  loadPairing();
+}
+const setPairing = on => postPairing({required:on},
+  on ? '✓ On. This phone is paired; others need the code.' : 'Off. Anyone on your Wi-Fi can open this page.');
+const unpair = id => postPairing({remove:id}, '✓ Removed');
 
 async function saveSync(){
   const role = document.querySelector('input[name=syncRole]:checked');
@@ -2408,6 +2466,7 @@ async function importConfig(){
 }
 
 loadSaver();
+loadPairing();
 loadEffects();
 loadFeatures();
 loadSync();

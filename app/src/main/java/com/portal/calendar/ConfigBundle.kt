@@ -20,7 +20,7 @@ object ConfigBundle {
     private const val PREFS = "config"
 
     // Prefs that are caches/short-lived — re-derived on the target device.
-    private val SKIP_PREFS = setOf("g_access", "g_token_exp")
+    private val SKIP_PREFS = setOf("g_access", "g_token_exp") + Pairing.PREFS
 
     private val DATA_FILES = listOf(
         "members.json", "lists.json", "chores.json", "chore_done.json",
@@ -101,15 +101,25 @@ object ConfigBundle {
         }
 
         // Apply (validated): replace config prefs wholesale, then data files.
-        val editor = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear()
-        for ((k, t, v) in parsedPrefs) when (t) {
-            "b" -> editor.putBoolean(k, v as Boolean)
-            "i" -> editor.putInt(k, v as Int)
-            "l" -> editor.putLong(k, v as Long)
-            "f" -> editor.putFloat(k, (v as Double).toFloat())
-            else -> editor.putString(k, v as String)
+        // Pairing belongs to this device: an import must neither unlock the page
+        // nor lock out the phone doing the importing.
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        synchronized(Pairing) { // a phone pairing right now must not be lost
+            val pairing = prefs.all.filterKeys { it in Pairing.PREFS }
+            val editor = prefs.edit().clear()
+            for ((k, v) in pairing) when (v) {
+                is Boolean -> editor.putBoolean(k, v)
+                is String -> editor.putString(k, v)
+            }
+            for ((k, t, v) in parsedPrefs) if (k !in Pairing.PREFS) when (t) {
+                "b" -> editor.putBoolean(k, v as Boolean)
+                "i" -> editor.putInt(k, v as Int)
+                "l" -> editor.putLong(k, v as Long)
+                "f" -> editor.putFloat(k, (v as Double).toFloat())
+                else -> editor.putString(k, v as String)
+            }
+            editor.commit()
         }
-        editor.commit()
         for ((name, text) in parsedFiles) Data.writeRaw(ctx, name, text)
     }
 }
