@@ -205,7 +205,7 @@ your Portals together. Every step is skippable and everything's changeable later
 the page to your phone's home screen and it opens like an app.
 
 On the phone, **Today**, **Calendar**, **Shopping** and **Kids** are one tap away, and you can
-choose those buttons per phone. Tap **+** and type "dentist Tuesday 3pm" or "milk, eggs", which
+choose those buttons per phone. The calendar shows a day, a week or a month. Tap **+** and type "dentist Tuesday 3pm" or "milk, eggs", which
 works without AI. Everything else, including all settings and help, is under **More**.
 
 ## Connecting a CalDAV server

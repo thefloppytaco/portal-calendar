@@ -37,7 +37,7 @@ const CHOICES = ['Today', 'Calendar', 'Shopping', 'Kids', 'Meals', 'Routines', '
 
 const TIPS = {
   Today: ['Tap a circle when a job is done. Undo appears for a few seconds.', 'Tap + to type something, or the mic to say it.', 'When a child asks for a reward, answer Yes or No here.'],
-  Calendar: ['Tap a day to see what is on.', 'Tap an event to change or remove it. Repeating events can only be renamed.', 'No Edit button? That calendar is view-only. Connect it under More, Calendars.'],
+  Calendar: ['Switch between Day, Week and Month at the top, and use the arrows to move.', 'Tap a day to see what is on.', 'Tap an event to change or remove it. Repeating events can only be renamed.', 'No Edit button? That calendar is view-only. Connect it under More, Calendars.'],
   Shopping: ['Tap an item once it is in the trolley.', 'Choose the shop you are in to put the list in the order you walk it.', 'Something in the wrong aisle? Tap ⋯ next to it. The app remembers, for that shop.', 'Add more shops, or a photo of a store map, under Your shops.'],
   Kids: ['Chores earn stars. Routines are daily habits and earn none.', 'Tick things off here or on the Portal, whichever is nearer.', 'Tap Rewards to set what stars can buy.'],
   More: ['Everything else lives here, including all settings.', 'Change the buttons along the bottom under Bottom menu.'],
@@ -83,7 +83,12 @@ const menuRow = (id, name, note) => `<button class="plain menu-row" onclick="go(
 // ----- what the screens show, fetched together -----
 let rewards = {rewards: [], requests: [], balances: {}, members: []}, weather = {}, birthdays = [];
 const LOAD = {
-  events: async () => { upcoming = await call('/api/events?days=14'); },
+  events: async () => { upcoming = await call('/api/events'); },
+  calendar: async () => {
+    weekStart = (await call('/api/layout')).weekStartResolved - 1;
+    const dates = calDates(), from = Quick.iso(dates[0]), list = await call(`/api/events?from=${from}&days=${dates.length}`);
+    if (Quick.iso(calDates()[0]) === from) onScreen = list; // or someone has moved on since
+  },
   chores: async () => { choreStatus = await call('/api/chores'); },
   routines: async () => { routineStatus = await call('/api/routines'); },
   rewards: async () => { rewards = await call('/api/rewards'); },
@@ -94,7 +99,7 @@ const LOAD = {
   weather: async () => { weather = await call('/api/weather'); },
   birthdays: async () => { birthdays = await call('/api/birthdays'); },
 };
-const NEEDS = {Today: ['events', 'chores', 'rewards', 'meals', 'lists', 'timers', 'weather', 'birthdays'], Calendar: ['events'], Shopping: ['lists', 'shops'], Kids: ['chores', 'routines', 'rewards']};
+const NEEDS = {Today: ['events', 'chores', 'rewards', 'meals', 'lists', 'timers', 'weather', 'birthdays'], Calendar: ['calendar'], Shopping: ['lists', 'shops'], Kids: ['chores', 'routines', 'rewards']};
 let loaded = new Set();
 async function refresh() {
   const p = page();
@@ -195,23 +200,56 @@ async function tick(kind, id, undoing) {
   } catch (e) { toast(e.message); }
 }
 
-// ----- Calendar -----
-let day = Quick.iso(new Date());
-function showDay(iso) { day = iso; go('Calendar'); }
-const onDay = iso => { const from = new Date(iso + 'T00:00').getTime(), to = Quick.plus(new Date(from), 1).getTime(); return upcoming.map((e, i) => [e, i]).filter(([e]) => e.start < to && Math.max(e.end, e.start + 1) > from); };
+// ----- Calendar: a day, a week or a month -----
+let day = Quick.iso(new Date()), onScreen = [], weekStart = 1; // 0 is Sunday
+const VIEWS = ['Day', 'Week', 'Month'];
+const calView = () => VIEWS.includes(store.get('calView')) ? store.get('calView') : 'Day';
+const noon = iso => new Date(iso + 'T12:00');
+const weekOf = d => Quick.plus(d, -((d.getDay() - weekStart + 7) % 7));
+function showDay(iso) { store.set('calView', 'Day'); day = iso; go('Calendar'); }
+
+/** Every date in view: a month fills whole weeks. */
+function calDates() {
+  const d = noon(day);
+  if (calView() !== 'Month') return [...Array(7).keys()].map(i => Quick.plus(weekOf(d), i));
+  const from = weekOf(new Date(d.getFullYear(), d.getMonth(), 1)), last = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+  const weeks = Math.ceil((Math.round((last - from) / 864e5) + 1) / 7);
+  return [...Array(weeks * 7).keys()].map(i => Quick.plus(from, i));
+}
+const onDay = iso => { const from = new Date(iso + 'T00:00').getTime(), to = Quick.plus(new Date(from), 1).getTime(); return onScreen.map((e, i) => [e, i]).filter(([e]) => e.start < to && Math.max(e.end, e.start + 1) > from); };
+const eventCard = ([e, i]) => `<div class="card" style="display:flex;align-items:center;gap:14px"><span class="dot" style="background:${esc(e.color)}"></span>
+  <span class="what"><b>${esc(e.title)}</b><small>${e.allDay ? 'All day' : time(e.start) + ' to ' + time(e.end)}, ${esc(e.feed)}${e.recurring ? ', repeats' : ''}</small></span>
+  ${e.canChange ? `<button class="link" style="margin:0" aria-label="Edit ${esc(e.title)}" onclick="openEvent(${i})">Edit</button>` : ''}</div>`;
 function calendar() {
-  const now = new Date(), days = [...Array(14).keys()].map(i => Quick.plus(now, i));
-  if (!days.some(d => Quick.iso(d) === day)) day = Quick.iso(now);
-  const list = onDay(day);
-  return ['Calendar', dayName(new Date(day + 'T12:00')), `
-    <div class="strip">${days.map(d => { const iso = Quick.iso(d); return `<button class="day" aria-pressed="${iso === day}" aria-label="${esc(dayName(d))}" onclick="pickDay('${iso}')">${d.toLocaleDateString([], {weekday: 'short'})}<b>${d.getDate()}</b><i style="visibility:${onDay(iso).length ? 'visible' : 'hidden'}"></i></button>`; }).join('')}</div>
-    ${list.map(([e, i]) => `<div class="card" style="display:flex;align-items:center;gap:14px"><span class="dot" style="background:${esc(e.color)}"></span>
-      <span class="what"><b>${esc(e.title)}</b><small>${e.allDay ? 'All day' : time(e.start) + ' to ' + time(e.end)}, ${esc(e.feed)}${e.recurring ? ', repeats' : ''}</small></span>
-      ${e.canChange ? `<button class="link" style="margin:0" aria-label="Edit ${esc(e.title)}" onclick="openEvent(${i})">Edit</button>` : ''}</div>`).join('') || '<div class="card empty">Nothing planned. Tap + to add something.</div>'}
+  const view = calView(), month = view === 'Month', dates = calDates(), now = Quick.iso(new Date()), d = noon(day);
+  const short = x => x.toLocaleDateString([], {day: 'numeric', month: 'short'});
+  const title = month ? d.toLocaleDateString([], {month: 'long', year: 'numeric'}) : `${short(dates[0])} to ${short(dates[6])}`;
+  const cell = (x, i) => { const iso = Quick.iso(x); return `<button class="day${iso === now ? ' now' : ''}${month && x.getMonth() !== d.getMonth() ? ' other' : ''}" aria-pressed="${iso === day}" aria-label="${esc(dayName(x))}${onDay(iso).length ? ', has events' : ''}" onclick="pickDay('${iso}')">${i < 7 ? x.toLocaleDateString([], {weekday: 'short'}) : ''}<b>${x.getDate()}</b><i style="visibility:${onDay(iso).length ? 'visible' : 'hidden'}"></i></button>`; };
+  const section = iso => { const list = onDay(iso); return `<h2 class="date">${esc(dayName(noon(iso)))}${iso === now ? ', today' : ''}</h2>${list.map(eventCard).join('') || '<div class="note" style="margin-bottom:14px">Nothing planned</div>'}`; };
+  return ['Calendar', '', `
+    <div class="views" role="group" aria-label="Show">${VIEWS.map(v => `<button aria-pressed="${v === view}" onclick="setView('${v}')">${v}</button>`).join('')}</div>
+    <div class="period"><button class="ghost round" aria-label="Earlier" ${canMove(-1) ? '' : 'disabled'} onclick="moveCal(-1)">${svg(ICON.back)}</button><b>${esc(title)}</b>
+      ${dates.some(x => Quick.iso(x) === now) ? '' : `<button class="ghost" onclick="pickDay('${now}')">Today</button>`}<button class="ghost round" aria-label="Later" ${canMove(1) ? '' : 'disabled'} onclick="moveCal(1)">${svg(ICON.on)}</button></div>
+    ${view === 'Week' ? dates.map(x => section(Quick.iso(x))).join('') : `<div class="days">${dates.map(cell).join('')}</div>${section(day)}`}
     <button class="ghost" style="width:100%" onclick="newEvent()">Add with all the options</button>`];
 }
-function pickDay(iso) { const x = document.querySelector('.strip').scrollLeft; day = iso; draw(); document.querySelector('.strip').scrollLeft = x; }
-const openEvent = i => { const e = upcoming[i]; go('Event', () => editEvent(e)); };
+/** Shows other dates, straight away if they are already here. */
+function showDates(change) {
+  const before = String(calDates()[0]) + calDates().length;
+  change(); draw();
+  if (String(calDates()[0]) + calDates().length !== before) refresh();
+}
+const setView = v => showDates(() => store.set('calView', v));
+const pickDay = iso => showDates(() => { day = iso; });
+function otherPeriod(by) {
+  const d = noon(day);
+  if (calView() !== 'Month') return Quick.plus(d, by * 7);
+  return new Date(d.getFullYear(), d.getMonth() + by, Math.min(d.getDate(), new Date(d.getFullYear(), d.getMonth() + by + 1, 0).getDate()));
+}
+// The Portal keeps five weeks back and about six months ahead.
+const canMove = by => { const x = otherPeriod(by), now = new Date(); return x > Quick.plus(now, -36) && x < Quick.plus(now, 180); };
+const moveCal = by => showDates(() => { day = Quick.iso(otherPeriod(by)); });
+const openEvent = i => { const e = onScreen[i]; go('Event', () => editEvent(e)); };
 /** The full form, filled in with what was typed, or empty for the day on screen. */
 const newEvent = (q = {title: '', date: day, allDay: false}) => go('Event', () => {
   editEvent(null);

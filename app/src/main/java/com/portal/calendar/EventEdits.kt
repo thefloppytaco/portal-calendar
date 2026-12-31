@@ -3,7 +3,8 @@ package com.portal.calendar
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Calendar
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
 /**
@@ -58,13 +59,11 @@ object EventEdits {
         }.sortedBy { it.start }
     }
 
-    /** Today and the next [days] days, for the phone page. */
-    fun upcomingJson(ctx: Context, days: Int = 14): String {
-        val today = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        }
-        val from = today.timeInMillis
-        val to = today.apply { add(Calendar.DAY_OF_MONTH, days) }.timeInMillis
+    /** The events on [days] days from [first], or from today, for the phone page. */
+    fun upcomingJson(ctx: Context, first: LocalDate = LocalDate.now(), days: Long = 14): String {
+        val zone = ZoneId.systemDefault()
+        val from = first.atStartOfDay(zone).toInstant().toEpochMilli()
+        val to = first.plusDays(days).atStartOfDay(zone).toInstant().toEpochMilli()
         val out = JSONArray()
         App.instance.lastEvents.filter { it.end > from && it.start < to }.forEach {
             out.put(json(it).put("uid", it.uid).put("feed", it.feedName).put("recurring", it.recurring)

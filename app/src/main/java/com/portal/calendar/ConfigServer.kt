@@ -306,8 +306,12 @@ class ConfigServer(
             newFixedLengthResponse(Response.Status.OK, "text/html",
                 "<html><body style=\"font-family:sans-serif;background:#f4f1ea;color:#333a45;padding:40px;\"><h2>$msg</h2></body></html>")
         }
-        s.uri == "/api/events" && s.method == Method.GET ->
-            json(EventEdits.upcomingJson(ctx))
+        s.uri == "/api/events" && s.method == Method.GET -> {
+            val from = s.parameters["from"]?.firstOrNull()
+            if (from == null) json(EventEdits.upcomingJson(ctx)) else json(EventEdits.upcomingJson(ctx,
+                runCatching { java.time.LocalDate.parse(from) }.getOrElse { throw IllegalArgumentException("that isn't a date") },
+                (s.parameters["days"]?.firstOrNull()?.toLongOrNull() ?: 1).coerceIn(1, 42)))
+        }
         s.uri == "/api/event/delete" && s.method == Method.POST -> {
             val uid = org.json.JSONObject(readBody(s)).getString("uid")
             if (!Writers.deleteEvent(ctx, uid))
@@ -378,6 +382,7 @@ class ConfigServer(
         s.uri == "/api/layout" && s.method == Method.GET ->
             json(org.json.JSONObject()
                 .put("weekStart", store.weekStart())
+                .put("weekStartResolved", store.weekStartResolved())
                 .put("defaultView", store.defaultView())
                 .put("orientation", store.orientation())
                 .put("orientationSwap", store.orientationSwap())

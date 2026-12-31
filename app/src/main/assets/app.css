@@ -47,6 +47,18 @@ button.card { background: #fff; padding: 16px; border-radius: 16px; }
 .day { width: 50px; min-height: 62px; border-radius: 14px; padding: 0; font-size: 13px; font-weight: 400; }
 .day b { display: block; font-size: 19px; }
 .day i { display: block; width: 6px; height: 6px; border-radius: 3px; background: currentColor; margin: 2px auto 0; }
+.views { display: flex; background: var(--pill); border-radius: 26px; padding: 4px; margin-bottom: 12px; }
+.views button { flex: 1; background: none; color: var(--ink); padding: 0; }
+.views button[aria-pressed=true] { background: #fff; }
+.period { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.period b { flex: 1; font-size: 17px; }
+.days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-bottom: 14px; }
+.days .day { width: auto; min-height: 48px; background: #fff; color: var(--ink); }
+.days .day.other { background: none; color: var(--muted); }
+.days .day.now b { color: var(--accent); }
+.days .day[aria-pressed=true] { background: var(--accent); }
+.days .day[aria-pressed=true], .days .day[aria-pressed=true] b { color: #fff; }
+h2.date { margin: 16px 0 8px; }
 .face { width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 19px; flex: none; }
 .meter { height: 8px; border-radius: 4px; background: var(--pill); margin: 12px 0 4px; overflow: hidden; }
 .meter div { height: 100%; border-radius: 4px; }
