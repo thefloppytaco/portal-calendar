@@ -153,6 +153,11 @@
           <option value="once">One time</option>
         </select>
       </div>
+      <select id="chTurns" aria-label="Who does it" style="margin:8px 0 0;display:none;">
+        <option value="">Everyone does it</option>
+        <option value="each">Take turns, each time</option>
+        <option value="week">Take turns, weekly</option>
+      </select>
       <div id="chDays" style="display:flex;gap:6px;margin:6px 0 12px;"></div>
       <input type="date" id="chDate" style="display:none;">
       <button style="width:100%;" onclick="addChore()">Add chore</button>
@@ -1532,6 +1537,7 @@ function pickBank(icon, title){
 function renderChoreSchedule(){
   const once = document.getElementById('chMode').value === 'once';
   document.getElementById('chDays').style.display = once ? 'none' : 'flex';
+  document.getElementById('chTurns').style.display = !once && choreSelMembers.length > 1 ? '' : 'none';
   const d = document.getElementById('chDate');
   d.style.display = once ? '' : 'none';
   if (once && !d.value) {
@@ -1586,7 +1592,8 @@ function renderChores(){
       <span style="font-size:20px;">${esc(c.icon || '⭐')}</span>
       <div class="grow">
         <div class="cal-name">${esc(c.title)}</div>
-        <div class="cal-url">${esc(memberName(c.memberId))} · ${esc(days)}</div>
+        <div class="cal-url" style="display:block;">${c.turnIds ? '🔄 ' + esc(c.turnIds.filter(id => st.members.some(m => m.id === id)).map(memberName).join(' → '))
+          + ` · ${c.turns === 'week' ? 'weekly' : 'each time'} · now ${esc(memberName(c.memberId))}` : esc(memberName(c.memberId))} · ${esc(days)}</div>
         <div class="choretimes" title="Alarm times. Turn on chore alarms in Settings.">
           ${[['Start', 'Start'], ['End', 'Done by']].map(([edge, label]) => `<label>${label}
             <input type="time" value="${esc(c['alarm' + edge] || '')}"
@@ -1611,7 +1618,7 @@ let choreSelMembers = [];
 function toggleChoreMember(id){
   choreSelMembers = choreSelMembers.includes(id)
     ? choreSelMembers.filter(x => x !== id) : [...choreSelMembers, id];
-  renderChores();
+  renderChores(); renderChoreSchedule();
 }
 
 // ----- rewards -----
@@ -1679,6 +1686,7 @@ function addChore(){
   } else {
     if (!choreDays.length) return show('choreMsg', 'Pick at least one day', false);
     action.days = choreDays;
+    if (choreSelMembers.length > 1) action.turns = document.getElementById('chTurns').value;
   }
   choreAct(action);
   document.getElementById('chTitle').value = '';

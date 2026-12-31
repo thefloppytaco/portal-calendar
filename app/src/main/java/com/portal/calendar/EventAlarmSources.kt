@@ -23,7 +23,7 @@ class EventAlarmSources(private val ctx: Context, private val settings: EventAla
 
     private fun chores(): List<Item> {
         if (!settings.chores || !settings.choresTab(ctx)) return emptyList()
-        return tasks(Chores.statusJson(ctx), "chores", Chores::isDueOn).flatMap { chore ->
+        return tasks(Chores.statusJson(ctx), "chores", Chores::isDueOn, Chores.turnResolver(ctx)).flatMap { chore ->
             rings(Kind.CHORE, chore.json.optString("title"), listOf(chore)) { edge ->
                 chore.json.optString("alarm$edge")
             }
@@ -48,7 +48,7 @@ class EventAlarmSources(private val ctx: Context, private val settings: EventAla
             EventAlarmPlan.daily(minutes, now).mapNotNull { day ->
                 val left = tasks.filter { it.isDue(day) }
                 if (left.isEmpty()) return@mapNotNull null
-                val who = left.mapNotNull { names[it.json.optString("memberId")] }.distinct()
+                val who = left.mapNotNull { names[it.member(day)] }.distinct()
                 val suffix = if (who.isEmpty()) "" else EventAlarmPlan.NAMES + who.joinToString(", ")
                 Item(day.timeInMillis, Due(kind, "$label: $name$suffix", day.timeInMillis))
             }
@@ -56,22 +56,27 @@ class EventAlarmSources(private val ctx: Context, private val settings: EventAla
 
     /** A chore or routine item, which share a shape. */
     private inner class Task(val json: JSONObject, val doneToday: Boolean,
-                             val dueOn: (JSONObject, String, Int) -> Boolean) {
+                             val dueOn: (JSONObject, String, Int) -> Boolean,
+                             val memberOn: (JSONObject, String) -> String) {
+        /** Whose it is that day, which changes for a chore people take turns at. */
+        fun member(day: Calendar): String = memberOn(json, dayFmt.format(day.time))
+
         fun isDue(day: Calendar): Boolean {
             val date = dayFmt.format(day.time)
             if (doneToday && date == dayFmt.format(now)) return false
+            if (member(day) in settings.offMembers) return false
             return dueOn(json, date, day.get(Calendar.DAY_OF_WEEK))
         }
     }
 
-    /** The [key] entries of a chores or routines status, minus members switched off. */
-    private fun tasks(status: String, key: String, dueOn: (JSONObject, String, Int) -> Boolean): List<Task> {
+    /** The [key] entries of a chores or routines status. */
+    private fun tasks(status: String, key: String, dueOn: (JSONObject, String, Int) -> Boolean,
+                      memberOn: (JSONObject, String) -> String = { o, _ -> o.optString("memberId") }): List<Task> {
         val o = JSONObject(status)
         val done = o.getJSONArray("doneToday").strings()
         val all = o.getJSONArray(key)
         return (0 until all.length()).map { all.getJSONObject(it) }
-            .filter { it.optString("memberId") !in settings.offMembers }
-            .map { Task(it, it.optString("id") in done, dueOn) }
+            .map { Task(it, it.optString("id") in done, dueOn, memberOn) }
     }
 
     private companion object {
