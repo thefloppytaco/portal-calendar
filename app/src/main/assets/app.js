@@ -191,7 +191,7 @@ function today() {
   const list = groceryList(), left = list ? list.items.filter(i => !i.done).length : 0;
   const soon = birthdays[0];
   return ['Today', dayName(new Date()) + (weather.summary ? ', ' + weather.summary : ''), `
-    <div class="cols">${store.get('tipSeen') ? '' : `<div class="card tip full"><strong>New here?</strong><div style="font-size:15px">Tap + and type “milk” or “dentist Tuesday 3pm”, or tap the mic and say it.</div>
+    <div class="cols today">${store.get('tipSeen') ? '' : `<div class="card tip full"><strong>New here?</strong><div style="font-size:15px">Tap + and type “milk” or “dentist Tuesday 3pm”, or tap the mic and say it.</div>
       <button class="link" onclick="go('Help')">Show me how</button><button class="link" style="color:var(--muted)" onclick="store.set('tipSeen', true); draw()">Got it</button></div>`}
     ${next ? `<button class="plain card next" onclick="showDay('${Quick.iso(new Date(next.start))}')"><small>${until}</small><b>${esc(next.title)}</b><small>${time(next.start)} to ${time(next.end)}, ${esc(next.feed)}</small></button>`
       : '<div class="card next"><b>Nothing coming up</b><small>Tap + to add something</small></div>'}
@@ -200,7 +200,7 @@ function today() {
       <button class="ghost" onclick="answer('${esc(q.id)}', false)">No</button><button onclick="answer('${esc(q.id)}', true)">Yes</button></div>`).join('')}
     ${ringing ? `<div class="card" style="display:flex;align-items:center;gap:8px"><div class="what"><b>Ringing on the Portal</b></div><button onclick="stopRinging()">Stop</button></div>` : ''}
     ${timers.length ? `<div class="card"><h2>Timers</h2>${timers.map(t => `<button class="plain tick" onclick="go('Timers')"><span class="what">${esc(t.label)}</span><span class="note" data-timer="${esc(t.id)}"></span></button>`).join('')}</div>` : ''}
-    <div class="card"><h2>Chores today</h2>${chores.map(c => tickRow(choreStatus.doneToday.includes(c.id), c.title, memberName(c.memberId), `tick('chores', '${esc(c.id)}')`)).join('') || '<div class="empty">No chores today</div>'}</div>
+    <div class="card"><h2>Chores today</h2>${chores.map(c => tickRow(choreStatus.doneToday.includes(c.id), c.title, memberName(c.memberId), `tick('chores', '${esc(c.id)}')`)).join('') || 'No chores today'}</div>
     <div class="two"><button class="card" onclick="go('Meals')"><h2>Dinner</h2>${esc(dinner ? dinner.text : 'Not planned')}</button>
       <button class="card" onclick="go('Shopping')"><h2>Shopping</h2>${left ? left + ' to buy' : 'All done'}</button></div>
     ${soon ? `<button class="plain card" onclick="go('Birthdays')">🎂 ${esc(soon.countdown)}</button>` : ''}</div>`];
