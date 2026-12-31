@@ -28,4 +28,19 @@ class BirthdayTest {
         assertEquals(LocalDate.of(2027, 2, 28), leap.next(newYearsEve))
         assertEquals(LocalDate.of(2028, 2, 29), leap.next(LocalDate.of(2028, 1, 1)))
     }
+
+    @Test fun `people who share the next birthday are counted down together`() {
+        val bo = ann.copy(name = "Bo")
+        val later = Birthday("Cy", MonthDay.of(1, 20), 2015)
+        assertEquals("Ann turns 9 in 12 days", Birthdays.soon(listOf(later, ann), newYearsEve))
+        assertEquals("Ann and Bo: birthdays in 12 days", Birthdays.soon(listOf(later, ann, bo), newYearsEve))
+        assertEquals("Ann and 2 others: birthdays tomorrow",
+            Birthdays.soon(listOf(ann, bo, ann.copy(name = "Cy")), LocalDate.of(2027, 1, 11)))
+    }
+
+    @Test fun `the countdown covers the next 30 days but not today`() {
+        assertEquals(null, Birthdays.soon(listOf(ann), LocalDate.of(2027, 1, 12)))
+        assertEquals("Ann turns 9 in 30 days", Birthdays.soon(listOf(ann), LocalDate.of(2026, 12, 13)))
+        assertEquals(null, Birthdays.soon(listOf(ann), LocalDate.of(2026, 12, 12)))
+    }
 }

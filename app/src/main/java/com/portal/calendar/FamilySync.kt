@@ -211,12 +211,17 @@ object FamilySync {
         val txt = httpGet(ctx, "$base/api/family") ?: return
         val obj = JSONObject(txt)
         var changed = false
+        var birthdays = false
         for (name in SHARED_FILES) {
             if (!obj.has(name)) continue
             val incoming = obj.getString(name)
             val cur = File(ctx.filesDir, name).let { if (it.exists()) it.readText() else "" }
-            if (incoming != cur) { Data.writeRaw(ctx, name, incoming); changed = true }
+            if (incoming != cur) {
+                Data.writeRaw(ctx, name, incoming); changed = true
+                if (name == Birthdays.FILE) birthdays = true
+            }
         }
+        if (birthdays) App.instance.notifyConfigChanged() // they are calendar events, so re-sync those too
         if (changed) App.instance.onMain { App.instance.notifyDataChanged() }
     }
 

@@ -58,8 +58,7 @@ class SyncManager(private val ctx: Context, private val store: ConfigStore) {
                     problems.add("${feed.name}: unreadable feed (${e.javaClass.simpleName})")
                 }
             }
-            val now = System.currentTimeMillis()
-            all.addAll(Birthdays.events(ctx, now - WINDOW_PAST_DAYS * DAY_MS, now + WINDOW_FUTURE_DAYS * DAY_MS))
+            all.addAll(Birthdays.events(ctx))
             all.sortBy { it.start }
             main.post {
                 EventAlarm.onSynced(ctx, all)
