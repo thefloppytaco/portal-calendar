@@ -7,6 +7,8 @@ const ICON = {
   Today: 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', Calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
   Shopping: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01', Kids: 'M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8z',
   Meals: 'M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21V3c-3 2-3 8 0 10', Routines: 'M4 12a8 8 0 1 0 8-8M12 8v4l3 2M4 4v4h4',
+  Chores: 'M9 4h6v3H9zM9 5H5v16h14V5h-4M8 14l3 3 5-6', Rewards: 'M4 11h16v10H4zM3 7h18v4H3zM12 7v14M12 7C9 7 7 6 7 4.5S10 2.5 12 7c2-4.5 5-4 5-2.5S15 7 12 7',
+  Birthdays: 'M4 21h16M5 21v-9h14v9M5 16c2 2 3 2 4.7 0 1.6 2 3 2 4.6 0 1.7 2 2.7 2 4.7 0M12 12V8M12 5V3',
   Timers: 'M12 9v4l3 2M9 2h6M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16z', More: 'M4 12h2M11 12h2M18 12h2',
   mic: 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3', plus: 'M12 5v14M5 12h14', tick: 'M5 12l5 5 9-10', sync: 'M20 11a8 8 0 0 0-14-4.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4.5l2-2.5M20 20v-5h-5', on: 'M9 6l6 6-6 6', back: 'M15 6l-6 6 6 6'};
 
@@ -120,12 +122,26 @@ function go(name, then) { arrive = then; if (page() === name) enter(); else loca
 function back() { if (history.length > 1 && moved) history.back(); else go('More'); }
 let moved = false;
 const bottom = () => store.get('menu', ['Today', 'Calendar', 'Shopping', 'Kids']).filter(n => CHOICES.includes(n)).slice(0, 4);
+/** What the menu shows: up to four buttons on a phone, or everything that fits when it's down the side. */
+let menu = bottom();
+const SIDE = matchMedia('(min-width: 720px)');
+function drawMenu() {
+  const bar = el('bar');
+  menu = SIDE.matches ? [...new Set([...bottom(), 'Today', 'Calendar', 'Shopping', 'Kids', 'Meals', 'Chores', 'Routines', 'Rewards', 'Birthdays', 'Timers'])] : bottom();
+  bar.innerHTML = [...menu, 'More'].map(n => `<button onclick="go('${n}')">${svg(ICON[n])}${n}</button>`).join('');
+  while (SIDE.matches && menu.length > 1 && bar.scrollHeight > bar.clientHeight) bar.children[menu.pop() && menu.length].remove();
+  if (menu.includes(page())) tab = page();
+  bar.children[menu.includes(tab) ? menu.indexOf(tab) : menu.length].setAttribute('aria-current', 'page');
+}
+/** A new window size only needs a new page if other buttons fit now: More lists the rest. */
+window.addEventListener('resize', () => { const was = menu.join(); drawMenu(); if (menu.join() !== was) draw(); });
 
 function enter() {
   const p = page();
   closeSheet(); window.scrollTo(0, 0);
   if (p !== 'Event' && evEditing) editEvent(null);
-  if (bottom().includes(p) || p === 'More') tab = p;
+  if (menu.includes(p)) tab = p;
+  else if (['More', 'Alarms', 'People', 'Calendars', 'Screen', 'Tabs', 'Lock', 'Backup', 'Portals', 'AI', 'Menu', 'Help'].includes(p)) tab = 'More';
   document.querySelectorAll('[data-page]').forEach(c => { c.hidden = c.dataset.page !== p; });
   draw();
   if (PAGES[p]?.[2]) PAGES[p][2]();
@@ -159,10 +175,10 @@ function drawPage() {
   const p = page(), main = MAIN[p], cards = [...document.querySelectorAll('.card[data-page]')].filter(c => c.offsetParent).length;
   el('cards').classList.toggle('one', cards < 2);
   el('cards').style.setProperty('--count', Math.min(3, cards) || 1);
-  el('bar').innerHTML = [...bottom(), 'More'].map(n => `<button ${n === tab ? 'aria-current="page"' : ''} onclick="go('${n}')">${svg(ICON[n])}${n}</button>`).join('');
+  drawMenu();
   if (!main) {
     const [title, intro] = PAGES[p];
-    el('screen').innerHTML = `<div class="head sub-page">${bottom().includes(p) ? '<span style="width:4px"></span>' : `<button class="round" style="background:none;color:inherit" aria-label="Back" onclick="back()">${svg(ICON.back)}</button>`}
+    el('screen').innerHTML = `<div class="head sub-page">${menu.includes(p) ? '<span style="width:4px"></span>' : `<button class="round" style="background:none;color:inherit" aria-label="Back" onclick="back()">${svg(ICON.back)}</button>`}
       <h1 style="flex:1">${title}</h1>${helpButton}</div>${cards === 1 && p !== 'Event' ? '' : `<p class="sub">${intro}</p>`}${p === 'Menu' ? menuEditor() : p === 'Help' ? helpPage() : ''}`;
     return;
   }
@@ -377,13 +393,14 @@ function kids() {
 function more() {
   const ready = aiState.enabled && aiState.hasKey, cals = feeds.length;
   const group = (name, rows) => `<div class="card" style="padding-bottom:4px"><h2>${name}</h2>${rows.map(([id, note]) => menuRow(id, MAIN[id] ? id : PAGES[id][0], note)).join('')}</div>`;
-  const hidden = ['Calendar', 'Shopping', 'Kids', 'Today'].filter(n => !bottom().includes(n));
-  return ['More', '', '<div class="cols">' + (hidden.length ? group('Not in your bottom menu', hidden.map(n => [n, ''])) : '') +
-    group('Plan', [['Meals', 'This week, and your recipes'], ['Routines', 'Morning, afternoon and evening habits'], ['Chores', 'Jobs, days and alarm times'], ['Rewards', 'What stars can buy'], ['Birthdays', 'With ages and a countdown'], ['Timers', 'Homework, cooking, screen time']]) +
+  const hidden = ['Calendar', 'Shopping', 'Kids', 'Today'].filter(n => !menu.includes(n));
+  const plan = [['Meals', 'This week, and your recipes'], ['Routines', 'Morning, afternoon and evening habits'], ['Chores', 'Jobs, days and alarm times'], ['Rewards', 'What stars can buy'], ['Birthdays', 'With ages and a countdown'], ['Timers', 'Homework, cooking, screen time']].filter(([n]) => !menu.includes(n));
+  return ['More', '', '<div class="cols">' + (hidden.length ? group('Not in your menu', hidden.map(n => [n, ''])) : '') +
+    (plan.length ? group('Plan', plan) : '') +
     group('Settings', [['Alarms', el('alarmToggle').checked ? 'On' : 'Off'], ['People', 'Names, colours and PINs'], ['Calendars', cals ? `${cals} calendar${cals === 1 ? '' : 's'}, and two-way sync` : 'Add your first calendar'], ['Screen', 'Theme, size, weather, idle screen'], ['Tabs', 'What the Portal shows'], ['Lock', 'Paired phones and kid lock'], ['Backup', 'Google Drive, or a file'], ['Portals', 'Sync, or move to a new one'], ['AI', ready ? 'On' : 'Off. The mic needs this']]) +
     group('This phone', [['Menu', bottom().join(', ')], ['Help', 'How everything works, with examples']]) + '</div>'];
 }
-const menuEditor = () => { const now = bottom(); return `<div class="card"><h2>Pick up to 4. More is always there.</h2>${CHOICES.map(n => { const on = now.includes(n), full = !on && now.length >= 4;
+const menuEditor = () => { const now = bottom(); return `<div class="card"><h2>Pick up to 4. More is always there.</h2>${SIDE.matches ? '<p style="margin:0 0 8px;font-size:15px">A wide window like this one shows every page that fits, with these first.</p>' : ''}${CHOICES.map(n => { const on = now.includes(n), full = !on && now.length >= 4;
   return `<label class="tick" style="font-size:17px;color:var(--ink)"><span class="what">${n}<small>${on ? 'Button ' + (now.indexOf(n) + 1) : full ? 'Turn another off first' : ''}</small></span><input type="checkbox" style="width:24px;height:24px" ${on ? 'checked' : ''} ${full || (on && now.length === 1) ? 'disabled' : ''} onchange="setMenu('${n}', this.checked)"></label>`; }).join('')}</div>`; };
 function setMenu(name, on) { store.set('menu', on ? [...bottom(), name] : bottom().filter(n => n !== name)); tab = 'More'; draw(); }
 const helpPage = () => '<div class="cols">' + HELP.map(([name, ...rows]) => `<div class="card"><h2>${name}</h2>${rows.map(([a, b]) => `<div class="what" style="padding:8px 0">${a}<small>${b}</small></div>`).join('')}</div>`).join('') + '</div>';
