@@ -234,12 +234,15 @@ object FamilySync {
         val saved = LOCAL_PREFS.mapNotNull { k -> p.all[k]?.let { k to it } }
         ConfigBundle.import(ctx, code) // clears + replaces all prefs and shared files
         val e = p.edit()
+        // Never set here: back to unset, not the hub's value.
+        for (k in LOCAL_PREFS) if (saved.none { it.first == k }) e.remove(k)
         for ((k, v) in saved) when (v) {
             is Boolean -> e.putBoolean(k, v)
             is Int -> e.putInt(k, v)
             is Long -> e.putLong(k, v)
             is Float -> e.putFloat(k, v)
             is String -> e.putString(k, v)
+            is Set<*> -> e.putStringSet(k, v.filterIsInstance<String>().toSet())
         }
         e.commit()
     }

@@ -113,6 +113,7 @@ class App : Application() {
         main.post {
             dataListeners.forEach { it() }
             EventAlarm.arm(this) // chores and routines can ring too
+            Timers.arm(this)
         }
     }
 

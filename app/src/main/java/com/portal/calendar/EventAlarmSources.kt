@@ -16,10 +16,15 @@ class EventAlarmSources(private val ctx: Context, private val settings: EventAla
     private val dayFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
     private val names = Members.all(ctx).associate { it.id to it.name }
 
-    fun items(events: List<EventInstance>): List<Item> =
-        EventAlarmPlan.events(events, settings.offCalendars, settings.leads) {
-            DateFormat.getTimeFormat(ctx).format(Date(it))
+    fun items(events: List<EventInstance>): List<Item> {
+        // Made once: there can be thousands of rings to word.
+        val time = DateFormat.getTimeFormat(ctx)
+        val dayAndTime = SimpleDateFormat(DateFormat.getBestDateTimePattern(Locale.getDefault(),
+            if (DateFormat.is24HourFormat(ctx)) "EHm" else "Ehma"), Locale.getDefault())
+        return EventAlarmPlan.events(events, settings.offCalendars, settings.leads) { start, laterDay ->
+            (if (laterDay) dayAndTime else time).format(Date(start))
         } + chores() + routines()
+    }
 
     private fun chores(): List<Item> {
         if (!settings.chores || !settings.choresTab(ctx)) return emptyList()

@@ -12,8 +12,18 @@ import java.util.UUID
 data class KitchenTimer(val id: String, val label: String, val end: Long, val left: Long = 0) {
     val paused get() = end == 0L
     fun remaining(now: Long): Long = if (paused) left else maxOf(0, end - now)
-    fun toggled(now: Long) = if (paused) copy(end = now + left, left = 0) else copy(end = 0, left = remaining(now))
+    /** Paused or resumed. One that just finished is left alone, so it still rings. */
+    fun toggled(now: Long) = when {
+        paused -> copy(end = now + left, left = 0)
+        remaining(now) == 0L -> this
+        else -> copy(end = 0, left = remaining(now))
+    }
     fun longer(ms: Long) = if (paused) copy(left = left + ms) else copy(end = end + ms)
+
+    /** Time to ring. A small clock correction can make the system alarm fire up to a second early. */
+    fun finished(now: Long) = !paused && end <= now + 1000
+    /** Finished too long ago to be useful, e.g. the Portal was off. */
+    fun stale(now: Long) = !paused && end <= now - 10 * 60_000L
 
     companion object {
         /** "4:05" or "1:02:03", rounded up so it reads 0:00 only when it rings. */
@@ -28,12 +38,14 @@ data class KitchenTimer(val id: String, val label: String, val end: Long, val le
 /**
  * Countdown timers for this Portal. They ring with the event alarm's sound and Stop
  * screen, whether or not event alarms are turned on, and survive the app closing.
+ * shortcut: ends are wall-clock times so they survive a reboot, but changing the Portal's
+ * clock moves them, and jumping over 10 minutes past an end drops that timer. If that
+ * matters, shift the ends on ACTION_TIME_CHANGED.
  */
 object Timers {
     const val PREF = "timers"
     const val EXTRA_TIMERS = "timers"
     private const val MAX = 6
-    private const val STALE_MS = 10 * 60_000L // e.g. the Portal was off: too late to be useful
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("config", Context.MODE_PRIVATE)
 
@@ -48,12 +60,10 @@ object Timers {
             a.put(JSONObject().put("id", it.id).put("label", it.label).put("end", it.end).put("left", it.left))
         }
         prefs(ctx).edit().putString(PREF, a.toString()).commit()
-        arm(ctx)
-        App.instance.notifyDataChanged()
+        App.instance.notifyDataChanged() // also arms
     }
 
     fun start(ctx: Context, label: String, ms: Long) = change(ctx) {
-        if (it.size >= MAX) throw IllegalArgumentException("that's enough timers, so stop one first")
         it + KitchenTimer(UUID.randomUUID().toString(), label.trim().take(40).ifEmpty { "Timer" },
             System.currentTimeMillis() + ms)
     }
@@ -63,7 +73,10 @@ object Timers {
             change(ctx) { all -> all.mapNotNull { if (it.id == id) f(it) else it } }
         }
         when (o.getString("action")) {
-            "start" -> start(ctx, o.optString("label"), o.getInt("minutes").coerceIn(1, 24 * 60) * 60_000L)
+            "start" -> {
+                if (all(ctx).size >= MAX) throw IllegalArgumentException("that's enough timers, so stop one first")
+                start(ctx, o.optString("label"), o.getInt("minutes").coerceIn(1, 24 * 60) * 60_000L)
+            }
             "pause" -> edit { it.toggled(System.currentTimeMillis()) }
             "add" -> edit { it.longer(o.getInt("minutes").coerceIn(1, 60) * 60_000L) }
             "stop" -> edit { null }
@@ -79,10 +92,10 @@ object Timers {
             a.put(JSONObject().put("id", it.id).put("label", it.label)
                 .put("remaining", it.remaining(now)).put("paused", it.paused))
         }
-        return JSONObject().put("timers", a).toString()
+        return JSONObject().put("timers", a).put("ringing", EventAlarmService.ringing).toString()
     }
 
-    /** Sets the system alarm for whichever finishes first. Also called on every process start. */
+    /** Sets the system alarm for whichever finishes first. Also called on every process start and data change. */
     fun arm(ctx: Context) {
         val next = all(ctx).filter { !it.paused }.minByOrNull { it.end }
         val am = ctx.getSystemService(AlarmManager::class.java)
@@ -98,8 +111,8 @@ object Timers {
     /** Clears finished timers and returns those that finished recently enough to ring for. */
     fun claim(ctx: Context): List<EventAlarmPlan.Due> {
         val now = System.currentTimeMillis()
-        val done = all(ctx).filter { !it.paused && it.end <= now }
-        if (done.isNotEmpty()) change(ctx) { it - done.toSet() }
-        return done.filter { it.end > now - STALE_MS }.map(::due)
+        val done = all(ctx).filter { it.finished(now) }
+        if (done.isNotEmpty()) change(ctx) { it - done.toSet() } else arm(ctx)
+        return done.filter { !it.stale(now) }.map(::due)
     }
 }

@@ -41,14 +41,15 @@ class EventAlarmActivity : Activity() {
         onChange()
     }
 
-    override fun onStart() {
-        super.onStart()
+    // Not onStart/onStop: the board's onResume runs before our onStop, and must see us as covered.
+    override fun onResume() {
+        super.onResume()
         visible = true
     }
 
-    override fun onStop() {
+    override fun onPause() {
         visible = false
-        super.onStop()
+        super.onPause()
     }
 
     override fun onDestroy() {

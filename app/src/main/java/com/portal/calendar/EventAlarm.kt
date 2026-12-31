@@ -22,7 +22,7 @@ import org.json.JSONObject
  * Only the next ring is armed; each sync, ring and change to the family data re-arms it. The system alarm
  * starts [EventAlarmService], which plays the sound and shows [EventAlarmActivity].
  *
- * The board syncs only while it's open, so [EventAlarmReceiver] syncs when it isn't.
+ * The board syncs only while it's open and the Portal is awake, so [EventAlarmReceiver] syncs too.
  */
 object EventAlarm {
     const val EXTRA_AT = "at"
@@ -71,13 +71,15 @@ object EventAlarm {
         arm(ctx)
     }
 
-    /** Main thread, when [at] starts ringing. False if it already rang, or alarms were turned off. */
+    /** Main thread, when [at] starts ringing. False if it already rang, is long past, or alarms were turned off. */
     fun claim(ctx: Context, at: Long): Boolean {
         val p = prefs(ctx)
-        if (!isEnabled(ctx) || p.getLong(PREF_LAST, 0) == at) return false
-        p.edit().putLong(PREF_LAST, at).commit()
+        if (!isEnabled(ctx)) return false
+        val rings = EventAlarmPlan.stillRings(at, p.getLong(PREF_LAST, 0), System.currentTimeMillis())
+        if (rings) p.edit().putLong(PREF_LAST, at).commit()
+        // Even if this one stays quiet: its alarm is used up, so the next must be armed.
         if (events == null) syncInBackground(ctx) else arm(ctx)
-        return true
+        return rings
     }
 
     /** Rings waiting out a snooze: a set of "time|what", so it survives the app being killed. */
@@ -95,7 +97,7 @@ object EventAlarm {
         val at = now + wait
         // A snoozed timer simply counts down again, as event alarms may be off.
         val (timers, others) = due.partition { it.kind == EventAlarmPlan.Kind.TIMER }
-        timers.forEach { runCatching { Timers.start(ctx, it.title, wait) } }
+        timers.forEach { Timers.start(ctx, it.title, wait) }
         val all = snoozes(ctx, now) + others.map { EventAlarmPlan.Item(at, it) }
         prefs(ctx).edit().putStringSet(PREF_SNOOZED, all.map { "${it.at}|${it.due.encoded}" }.toSet()).commit()
         EventAlarmService.stop(ctx)
@@ -164,8 +166,8 @@ class EventAlarmReceiver : BroadcastReceiver() {
 
     companion object {
         fun run(receiver: BroadcastReceiver, ctx: Context) {
-            // An open board already syncs on its own timer.
-            if (!EventAlarm.isEnabled(ctx) || App.instance.activeBoard != null) return
+            // Even with a board open: its own sync timer stops while the Portal sleeps.
+            if (!EventAlarm.isEnabled(ctx)) return
             val pending = receiver.goAsync()
             val main = Handler(Looper.getMainLooper())
             var finished = false
