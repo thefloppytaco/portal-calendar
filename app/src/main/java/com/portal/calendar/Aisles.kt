@@ -98,6 +98,8 @@ object Aisles {
         toJson(it).put("hasMap", mapFile(ctx, it).exists())
     })).toString()
 
+    /** One change at a time, or two phones moving items at once would lose one of the moves. */
+    @Synchronized
     fun mutate(ctx: Context, action: JSONObject): String {
         val all = shops(ctx)
         fun named(name: String, except: String = ""): String {
