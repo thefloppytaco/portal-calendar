@@ -95,14 +95,15 @@ const LOAD = {
   meals: async () => { mealState = await call('/api/meals'); },
   shops: async () => { shops = (await call('/api/aisles')).shops; },
   lists: async () => { pageLists = await call('/api/lists'); },
-  timers: async () => { const t = await call('/api/timers'); timers = t.timers; timersAt = Date.now(); },
+  timers: () => timerAct(), // it keeps looking while something rings
   weather: async () => { weather = await call('/api/weather'); },
   birthdays: async () => { birthdays = await call('/api/birthdays'); },
 };
 const NEEDS = {Today: ['events', 'chores', 'rewards', 'meals', 'lists', 'timers', 'weather', 'birthdays'], Calendar: ['calendar'], Shopping: ['lists', 'shops'], Kids: ['chores', 'routines', 'rewards']};
 let loaded = new Set();
 async function refresh() {
-  const p = page();
+  const p = page(), now = Quick.iso(new Date());
+  if (now !== lastToday) { if (day === lastToday) day = now; lastToday = now; } // left open overnight
   if (!NEEDS[p]) return;
   const results = await Promise.allSettled(NEEDS[p].map(k => LOAD[k]()));
   const failed = results.find(r => r.status === 'rejected');
@@ -133,7 +134,27 @@ function enter() {
 }
 window.addEventListener('hashchange', () => { moved = true; enter(); });
 
+// Drawing replaces every button, so these find the one that was in use again.
+const doing = e => e.getAttribute('onclick') || e.getAttribute('onchange') || e.name;
+function place() {
+  const a = document.activeElement, box = a?.closest('#screen, #bar');
+  return box && doing(a) && {box: box.id, doing: doing(a), from: a.selectionStart, to: a.selectionEnd};
+}
+function returnTo(p) {
+  const e = p && [...el(p.box).querySelectorAll('button, input, select')].find(e => doing(e) === p.doing);
+  e?.focus({preventScroll: true});
+  if (e?.type === 'text') e.setSelectionRange(p.from, p.to);
+}
+
+/** Draws the page, keeping the focus and anything half typed. */
 function draw() {
+  const at = place(), typed = document.querySelector('#screen .said input')?.value;
+  drawPage();
+  const box = document.querySelector('#screen .said input');
+  if (box && typed) box.value = typed;
+  returnTo(at);
+}
+function drawPage() {
   const p = page(), main = MAIN[p], cards = [...document.querySelectorAll('.card[data-page]')].filter(c => c.offsetParent).length;
   el('cards').classList.toggle('one', cards < 2);
   el('cards').style.setProperty('--count', Math.min(3, cards) || 1);
@@ -167,7 +188,7 @@ function today() {
   const asks = rewards.requests.filter(q => q.status === 'pending');
   const who = id => (rewards.members.find(m => m.id === id) || {name: 'Someone'}).name;
   const chores = forToday(choreStatus.chores), dinner = mealState.plan.find(m => m.date === iso && m.slot === 'dinner');
-  const list = shoppingList(), left = list ? list.items.filter(i => !i.done).length : 0;
+  const list = groceryList(), left = list ? list.items.filter(i => !i.done).length : 0;
   const soon = birthdays[0];
   return ['Today', dayName(new Date()) + (weather.summary ? ', ' + weather.summary : ''), `
     <div class="cols">${store.get('tipSeen') ? '' : `<div class="card tip full"><strong>New here?</strong><div style="font-size:15px">Tap + and type “milk” or “dentist Tuesday 3pm”, or tap the mic and say it.</div>
@@ -177,11 +198,16 @@ function today() {
     ${allDay.map(e => `<div class="card">${esc(e.title)}<span class="note">All day</span></div>`).join('')}
     ${asks.map(q => `<div class="card" style="display:flex;align-items:center;gap:8px"><div class="what"><b>${esc(who(q.memberId))} wants: ${esc(q.title)}</b><small>Costs ${q.cost} stars</small></div>
       <button class="ghost" onclick="answer('${esc(q.id)}', false)">No</button><button onclick="answer('${esc(q.id)}', true)">Yes</button></div>`).join('')}
+    ${ringing ? `<div class="card" style="display:flex;align-items:center;gap:8px"><div class="what"><b>Ringing on the Portal</b></div><button onclick="stopRinging()">Stop</button></div>` : ''}
     ${timers.length ? `<div class="card"><h2>Timers</h2>${timers.map(t => `<button class="plain tick" onclick="go('Timers')"><span class="what">${esc(t.label)}</span><span class="note" data-timer="${esc(t.id)}"></span></button>`).join('')}</div>` : ''}
     <div class="card"><h2>Chores today</h2>${chores.map(c => tickRow(choreStatus.doneToday.includes(c.id), c.title, memberName(c.memberId), `tick('chores', '${esc(c.id)}')`)).join('') || '<div class="empty">No chores today</div>'}</div>
     <div class="two"><button class="card" onclick="go('Meals')"><h2>Dinner</h2>${esc(dinner ? dinner.text : 'Not planned')}</button>
       <button class="card" onclick="go('Shopping')"><h2>Shopping</h2>${left ? left + ' to buy' : 'All done'}</button></div>
     ${soon ? `<button class="plain card" onclick="go('Birthdays')">🎂 ${esc(soon.countdown)}</button>` : ''}</div>`];
+}
+async function stopRinging() {
+  try { await call('/api/eventalarm', {action: 'stop'}); } catch (e) { toast(e.message); }
+  setTimeout(timerAct, 500); // it stops just after the reply
 }
 async function answer(requestId, ok) {
   try { rewards = await call('/api/rewards', {action: 'decide', requestId, ok}); draw(); toast(ok ? 'Said yes' : 'Said no'); }
@@ -200,7 +226,7 @@ async function tick(kind, id, undoing) {
 }
 
 // ----- Calendar: a day, a week or a month -----
-let day = Quick.iso(new Date()), onScreen = [], weekStart = 1; // 0 is Sunday
+let day = Quick.iso(new Date()), lastToday = day, onScreen = [], weekStart = 1; // 0 is Sunday
 const VIEWS = ['Day', 'Week', 'Month'];
 const calView = () => VIEWS.includes(store.get('calView')) ? store.get('calView') : 'Day';
 const noon = iso => new Date(iso + 'T12:00');
@@ -256,11 +282,15 @@ const newEvent = (q = {title: '', date: day, allDay: false}) => go('Event', () =
   el('evAllDay').checked = q.allDay; toggleAllDay();
   if (q.time) el('evTime').value = q.time;
   el('evRepeat').value = q.repeat || '';
-  if ([...el('evDur').options].some(o => +o.value === q.durationMins)) el('evDur').value = q.durationMins;
+  const mins = q.durationMins || 60;
+  if (![...el('evDur').options].some(o => +o.value === mins)) el('evDur').insertAdjacentHTML('beforeend', `<option class="own" value="${mins}">${mins} min</option>`);
+  el('evDur').value = mins;
 });
 
 // ----- Shopping, and every other list -----
-const shoppingList = () => pageLists.find(l => l.id === store.get('list')) || pageLists.find(l => /grocer|shop/i.test(l.name)) || pageLists[0];
+const groceryList = () => pageLists.find(l => /grocer|shop/i.test(l.name)) || pageLists.find(l => l.shopId);
+/** The list on screen. */
+const shoppingList = () => pageLists.find(l => l.id === store.get('list')) || groceryList() || pageLists[0];
 function shopping() {
   const l = shoppingList();
   if (!l) return ['Shopping', '', '<div class="card empty">No lists yet. Tap + and type “milk, eggs”, and a Groceries list is made for you.</div>' + listTools()];
@@ -287,10 +317,14 @@ async function listTick(itemId) {
   if (await listCall({action: 'toggleItem', itemId}) && !item.done) toast(item.text + ' ticked off', 'Undo', () => listCall({action: 'toggleItem', itemId}));
 }
 async function addToList(input) {
-  const items = Quick.parse('Shopping', input.value).items;
+  const items = Quick.parse('Shopping', input.value).items, listId = shoppingList().id;
   if (!items.length) return;
-  for (const text of items) if (!await listCall({action: 'addItem', text})) return;
-  document.querySelector('.said input')?.focus();
+  input.value = '';
+  while (items.length && await listCall({action: 'addItem', listId, text: items[0]})) items.shift();
+  const box = document.querySelector('#screen .said input');
+  if (!box) return;
+  if (items.length) box.value = [...items, box.value].filter(Boolean).join(', '); // these weren't added
+  box.focus();
 }
 async function newList() { const name = prompt('What should the list be called?'); if (name?.trim() && await listCall({action: 'addList', name: name.trim()})) { store.set('list', pageLists[pageLists.length - 1].id); draw(); } }
 async function deleteList() { if (confirm(`Delete “${shoppingList().name}” and everything on it?`)) listCall({action: 'deleteList'}); }
@@ -342,13 +376,15 @@ function helpSheet() {
 
 // ----- the panel that slides up -----
 let lastFocus;
+const behind = off => ['screen', 'cards', 'bar'].forEach(id => { el(id).inert = off; });
 function sheet(html) {
-  if (el('sheet').hidden) lastFocus = document.activeElement;
+  if (el('sheet').hidden) lastFocus = place();
+  behind(true);
   el('toast').hidden = true; // it would cover the buttons
   el('sheet').firstElementChild.innerHTML = html; el('sheet').hidden = false;
   el('sheet').firstElementChild.focus();
 }
-function closeSheet() { if (el('sheet').hidden) return; stopRecording(true); el('sheet').hidden = true; lastFocus?.focus?.({preventScroll: true}); }
+function closeSheet() { if (el('sheet').hidden) return; talks++; stopRecording(true); el('sheet').hidden = true; behind(false); returnTo(lastFocus); }
 el('sheet').addEventListener('click', e => { if (e.target === el('sheet')) closeSheet(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 
@@ -377,6 +413,7 @@ async function understand() {
   if (kind === 'Chore' || kind === 'Routine') try { members = await call('/api/members'); } catch (e) { return show('typedMsg', e.message, false); }
   const q = Quick.parse(kind, text, {members, dayFirst: dayFirst()});
   if (kind === 'Shopping') return saveTyped(q);
+  if (q.badDate) return show('typedMsg', 'That date doesn’t exist', false);
   if (!q.title) return show('typedMsg', 'What is it called?', false);
   if (kind === 'Birthday' && !q.date) return show('typedMsg', 'Add the date, such as 12 January 2018', false);
   if (q.memberId !== undefined && !members.length) return show('typedMsg', 'Add your family first, under More, People', false);
@@ -400,12 +437,13 @@ async function understand() {
 }
 async function saveTyped(q) {
   const {title, date, days} = q, memberIds = [q.memberId];
+  let list;
   try {
     if (kind === 'Shopping') {
-      if (!shoppingList()) await LOAD.lists();
-      if (!shoppingList()) pageLists = await call('/api/lists', {action: 'addList', name: 'Groceries'});
-      const listId = shoppingList().id;
-      for (const text of q.items) pageLists = await call('/api/lists', {action: 'addItem', listId, text});
+      await LOAD.lists();
+      list = page() === 'Shopping' ? shoppingList() : groceryList();
+      if (!list) { pageLists = await call('/api/lists', {action: 'addList', name: 'Groceries'}); list = groceryList(); }
+      while (q.items.length) { pageLists = await call('/api/lists', {action: 'addItem', listId: list.id, text: q.items[0]}); q.items.shift(); }
     } else await ({
       Event: () => call('/api/event', q),
       Chore: () => call('/api/chores', {action: 'addChore', title, memberIds, ...(days ? {days} : {oneTime: true, date})}),
@@ -413,20 +451,27 @@ async function saveTyped(q) {
       Meal: async () => { await LOAD.meals(); const r = mealState.recipes.find(r => r.title.toLowerCase() === title.toLowerCase()); return call('/api/meals', {action: 'setMeal', date, slot: q.slot, text: title, recipeId: r ? r.id : ''}); },
       Birthday: () => call('/api/birthdays', {action: 'add', name: title, date, showAge: q.showAge})}[kind]());
     closeSheet(); enter();
-    toast(kind === 'Shopping' ? `Added to ${shoppingList().name}` : kind === 'Event' ? 'Added. It shows on the Portal within minutes' : 'Added');
+    toast(kind === 'Shopping' ? `Added to ${list.name}` : kind === 'Event' ? 'Added. It shows on the Portal within minutes' : 'Added');
     if (kind === 'Event') setTimeout(refresh, 8000);
-  } catch (e) { show('typedMsg', e.message, false); }
+  } catch (e) {
+    if (kind === 'Shopping' && el('typed')) el('typed').value = q.items.join(', '); // the ones still to add
+    show('typedMsg', e.message, false);
+  }
 }
 
 // ----- talking: the Portal's AI voice commands, with this phone's mic -----
 let recording = null;
+let talks = 0; // goes up when a new one starts or the panel closes, so an older one knows to stop
 function stopRecording(cancel) { const r = recording; recording = null; if (r) r.stop(cancel); }
 
 /** Records until the talking stops, like the Portal does, and gives 16 kHz mono WAV bytes. */
-async function record(onLevel) {
+async function record(onLevel, over) {
   const Audio = window.AudioContext || window.webkitAudioContext, ctx = new Audio(); // made in the tap, or iPhones keep it silent
   const stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}}).catch(e => { ctx.close(); throw e; });
+  const left = () => over() && (stream.getTracks().forEach(t => t.stop()), ctx.close(), true);
+  if (left()) return;
   await ctx.resume();
+  if (left()) return;
   const node = ctx.createScriptProcessor(4096, 1, 1), source = ctx.createMediaStreamSource(stream), chunks = [];
   let heard = 0, quiet = 0, total = 0;
   return new Promise(done => {
@@ -468,16 +513,17 @@ async function talk() {
   if (!navigator.mediaDevices?.getUserMedia) return secureSheet();
   sheet(`<h2 style="text-align:center;margin:0">Listening</h2><div class="orb" id="orb">${svg(ICON.mic, 44)}</div><h3 style="font-size:15px;color:var(--muted);margin:0">Try saying</h3>
     <div style="font-size:17px;line-height:1.7">“Add milk to groceries”<br>“Dentist on Tuesday at 3”<br>“Tell Bo to tidy up tomorrow”</div><button class="wide" onclick="stopRecording()">Done talking</button>`);
+  const mine = ++talks, over = () => mine !== talks;
   let audio;
-  try { audio = await record(x => el('orb')?.style.setProperty('--level', x)); }
-  catch (e) { return sheet(`<h2>The mic is blocked</h2><p style="font-size:17px">Allow the microphone for this page in your browser, then try again.</p><button class="wide" onclick="talk()">Try again</button><button class="ghost wide" onclick="addSheet()">Type instead</button>`); }
-  if (audio === undefined) return; // closed
+  try { audio = await record(x => el('orb')?.style.setProperty('--level', x), over); }
+  catch (e) { return over() || sheet(`<h2>The mic is blocked</h2><p style="font-size:17px">Allow the microphone for this page in your browser, then try again.</p><button class="wide" onclick="talk()">Try again</button><button class="ghost wide" onclick="addSheet()">Type instead</button>`); }
+  if (over() || audio === undefined) return; // closed
   if (!audio) return heardNothing();
   sheet('<h2>Thinking…</h2><p style="font-size:17px">This takes a few seconds.</p>');
   try {
     const got = await call('/api/ai/voice', {audio});
-    if (!el('sheet').hidden) got.transcript ? confirmSpoken(got) : heardNothing();
-  } catch (e) { if (!el('sheet').hidden) sheet(`<h2>That didn’t work</h2><p style="font-size:17px">${esc(e.message)}</p><button class="wide" onclick="talk()">Try again</button><button class="ghost wide" onclick="addSheet()">Type instead</button>`); }
+    if (!over()) got.transcript ? confirmSpoken(got) : heardNothing();
+  } catch (e) { if (!over()) sheet(`<h2>That didn’t work</h2><p style="font-size:17px">${esc(e.message)}</p><button class="wide" onclick="talk()">Try again</button><button class="ghost wide" onclick="addSheet()">Type instead</button>`); }
 }
 function heardNothing() { sheet('<h2>I didn’t catch that</h2><p style="font-size:17px">Hold the phone a little closer and try again.</p><button class="wide" onclick="talk()">Try again</button><button class="ghost wide" onclick="addSheet()">Type instead</button>'); }
 function confirmSpoken(got) {
@@ -513,7 +559,7 @@ async function secureSheet() {
 
 // ----- start -----
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-setInterval(() => { if (!document.hidden && el('sheet').hidden && !document.activeElement?.matches('#screen input')) refresh(); }, 60000);
+setInterval(() => { if (!document.hidden && el('sheet').hidden && !document.activeElement?.matches('#screen input, #screen select')) refresh(); }, 60000);
 loadAll();
 maybeStartWizard();
 enter();

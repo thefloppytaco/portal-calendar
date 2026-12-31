@@ -16,11 +16,11 @@ const Quick = (() => {
   /** Text that is used up piece by piece; whatever is left becomes the title. */
   class Words {
     constructor(text) { this.text = ` ${text.trim().replace(/\s+/g, ' ')} `; }
-    take(pattern) {
-      const m = this.text.match(new RegExp(`\\s(?:${pattern})(?=[\\s,.!?])`, 'i'));
-      if (m) this.text = this.text.slice(0, m.index) + ' ' + this.text.slice(m.index + m[0].length);
-      return m;
-    }
+    all(pattern) { return [...this.text.matchAll(new RegExp(`\\s(?:${pattern})(?=[\\s,.!?])`, 'gi'))]; }
+    before(m) { return this.text.slice(0, m.index); }
+    after(m) { return this.text.slice(m.index + m[0].length); }
+    cut(m) { this.text = this.before(m) + ' ' + this.after(m); return m; }
+    take(pattern) { const [m] = this.all(pattern); return m && this.cut(m); }
     title() {
       const t = this.text.replace(/\s+/g, ' ').replace(/^[\s,.:-]+|[\s,.:!-]+$/g, '').replace(/\s+(on|at|from|for|by|every)$/i, '');
       return t.charAt(0).toUpperCase() + t.slice(1);
@@ -29,7 +29,15 @@ const Quick = (() => {
 
   function real(y, m, d) { const x = new Date(y, m, d); return x.getMonth() === m && x.getDate() === d ? x : null; }
 
-  /** A date without a year is the next one to come, unless [past] (birthdays). */
+  /** The last day named, so "Sunday roast on Friday" is on Friday. One with "on" or "next" beats a plain one. */
+  function takeDay(w) {
+    const all = w.all(`((?:on )?(?:this |next )?)${DAY}`).filter(m => m[1] || !/^(sun|sat|wed)$/i.test(m[2]) // sun cream, sat nav
+      || /^( (morning|afternoon|evening|night)\b|[\s,.!?]*$)/i.test(w.after(m)));
+    const m = all.filter(m => m[1]).pop() || all.pop();
+    return m && index(DAYS, w.cut(m)[2]);
+  }
+
+  /** A date without a year is the next one to come, unless [past] (birthdays). [bad] is a date that doesn't exist. */
   function takeDate(w, now, dayFirst, past) {
     const today = plus(now, 0);
     let m;
@@ -39,51 +47,78 @@ const Quick = (() => {
       const d = real(today.getFullYear(), month, +day);
       return d && d < today ? real(today.getFullYear() + 1, month, +day) : d;
     };
-    if ((m = w.take(`(?:on )?(?:the )?(\\d{1,2})(?:st|nd|rd|th)?(?: of)? ${MONTH}(?:,? (\\d{4}))?`)))
-      return {date: dated(m[1], index(MONTHS, m[2]), m[3]), year: !!m[3]};
-    if ((m = w.take(`(?:on )?${MONTH} (\\d{1,2})(?:st|nd|rd|th)?(?:,? (\\d{4}))?`)))
-      return {date: dated(m[2], index(MONTHS, m[1]), m[3]), year: !!m[3]};
-    if ((m = w.take('(?:on )?(\\d{4})-(\\d{2})-(\\d{2})'))) return {date: dated(m[3], m[2] - 1, m[1]), year: true};
+    const found = (day, month, year) => { const date = dated(day, month, year); return {date, year: !!year, bad: !date}; };
+    const TH = '(?:st|nd|rd|th)?', TO = `${TH} ?(?:-|–|to|until) ?\\d{1,2}`;
+    // "24-28 July" goes on its first day. An event here can't last several days, so the title keeps the dates.
+    if ((m = w.all(`(\\d{1,2})${TO}${TH} ${MONTH}(?:,? (\\d{4}))?`)[0])) return found(m[1], index(MONTHS, m[2]), m[3]);
+    if ((m = w.all(`${MONTH} (\\d{1,2})${TO}${TH}(?:,? (\\d{4}))?`)[0])) return found(m[2], index(MONTHS, m[1]), m[3]);
+    if ((m = w.take(`(?:on )?(?:the )?(\\d{1,2})${TH}(?: of)? ${MONTH}(?:,? (\\d{4}))?`))) return found(m[1], index(MONTHS, m[2]), m[3]);
+    if ((m = w.take(`(?:on )?${MONTH} (\\d{1,2})${TH}(?:,? (\\d{4}))?`))) return found(m[2], index(MONTHS, m[1]), m[3]);
+    if ((m = w.take('(?:on )?(\\d{4})-(\\d{2})-(\\d{2})'))) return found(m[3], m[2] - 1, m[1]);
     if ((m = w.take('(?:on )?(\\d{1,2})/(\\d{1,2})(?:/(\\d{4}|\\d{2}))?')))
-      return {date: dayFirst ? dated(m[1], m[2] - 1, m[3]) : dated(m[2], m[1] - 1, m[3]), year: !!m[3]};
+      return dayFirst ? found(m[1], m[2] - 1, m[3]) : found(m[2], m[1] - 1, m[3]);
     if (w.take('today|tonight')) return {date: today};
     if (w.take('tomorrow')) return {date: plus(today, 1)};
-    if ((m = w.take(`(?:on )?(?:this |next )?${DAY}`)))
-      return {date: plus(today, ((index(DAYS, m[1]) - today.getDay() + 6) % 7) + 1)}; // never today
-    return {date: null};
+    const d = takeDay(w);
+    return {date: d === undefined ? null : plus(today, ((d - today.getDay() + 6) % 7) + 1)}; // never today
   }
 
+  /** Without am or pm, 1 to 7 is the afternoon: "at 3" and "3:30", but not "03:30". */
   function clock(h, min, half) {
+    if (!half && /^[1-7]$/.test(h)) half = 'pm';
     h = +h; min = +(min || 0);
     if (half) h = h % 12 + (/p/i.test(half) ? 12 : 0);
     return h < 24 && min < 60 ? h * 60 + min : null;
   }
   const hhmm = mins => pad(Math.floor(mins / 60) % 24) + ':' + pad(mins % 60);
 
+  /** "4-5" could be anything, so without am, pm or a colon it's a time only at the end or before a day. */
+  function isTimes(w, m) {
+    if (m[3] || m[6] || m[0].includes(':')) return true;
+    return +m[1] <= 12 && +m[4] <= 12 && new RegExp(`^(?:[\\s,.!?]*$|,? (?:on|this|next|every|today|tonight|tomorrow|${DAY})\\b)`, 'i').test(w.after(m))
+      && !/\b(pages?|ages?|aged|years?|class|classes|chapters?|weeks?|rooms?|grades?|units?|questions?|exercises?|numbers?|sizes?)$/i.test(w.before(m));
+  }
+
+  /** Start and length in minutes, or null. */
+  function range(m) {
+    let start = clock(m[1], m[2], m[3] || m[6]), end = clock(m[4], m[5], m[6]);
+    if (start === null || end === null) return null;
+    if (!m[3] && m[6] && start > end) start = clock(m[1], m[2], /p/i.test(m[6]) ? 'am' : 'pm'); // "11 to 1pm", "10 to 2am"
+    while (end <= start) end += m[6] ? 1440 : 720; // "9pm to 1am", "7 to 9"
+    return [start, end - start];
+  }
+
   function takeTime(w) {
-    const T = '(\\d{1,2})(?:[:.](\\d{2}))? ?(am|pm|a\\.m\\.|p\\.m\\.)?';
-    let m, start = null, mins = 60;
-    if ((m = w.take(`(?:from |at )?${T} ?(?:-|–|to|until) ?${T}`)) && (m[2] || m[3] || m[5] || m[6])) {
-      const end = clock(m[4], m[5], m[6]);
-      start = clock(m[1], m[2], m[3] || m[6]);
-      if (!m[3] && m[6] && start > end) start = clock(m[1], m[2], 'am'); // "11 to 1pm"
-      if (start !== null && end > start) mins = end - start;
-    } else if ((m = w.take('(?:at )?(noon|midday|midnight)'))) start = /midnight/i.test(m[1]) ? 0 : 720;
-    else if ((m = w.take('(?:at )?(\\d{1,2})(?:[:.](\\d{2}))? ?(am|pm|a\\.m\\.|p\\.m\\.)')) || (m = w.take('(?:at )?(\\d{1,2}):(\\d{2})')))
-      start = clock(m[1], m[2], m[3]);
-    else if ((m = w.take('at (\\d{1,2})'))) start = clock(m[1], 0, +m[1] >= 1 && +m[1] <= 7 ? 'pm' : ''); // "at 3" is the afternoon
-    if ((m = w.take('for (an|\\d+(?:\\.5)?) ?(hours?|hrs?|h|minutes?|mins?)')))
-      mins = Math.round((m[1] === 'an' ? 1 : +m[1]) * (/^h/i.test(m[2]) ? 60 : 1));
-    return start === null ? null : {time: hhmm(start), mins};
+    const HALF = '(am|pm|a\\.m\\.|p\\.m\\.)', T = `(\\d{1,2})(?:[:.](\\d{2}))? ?${HALF}?`;
+    let start = null, mins = 60;
+    const times = w.all(`(?:from |at )?${T} ?(?:-|–|to|until) ?${T}`).find(m => isTimes(w, m) && range(m));
+    if (times) [start, mins] = range(w.cut(times));
+    else for (const one of ['(?:at )?(noon|midday|midnight)', `(?:at )?(\\d{1,2})(?:[:.](\\d{2}))? ?${HALF}`,
+      '(?:at )?(\\d{1,2}):(\\d{2})', 'at (\\d{1,2})(?:\\.(\\d{2}))?']) {
+      const m = w.all(one)[0];
+      if (!m) continue;
+      start = /^\D/.test(m[1]) ? (/midnight/i.test(m[1]) ? 0 : 720) : clock(m[1], m[2], m[3]);
+      if (start === null) continue; // "at 25 High Street"
+      w.cut(m);
+      break;
+    }
+    if (start === null) return null;
+    const m = w.take('for (an|\\d+(?:\\.5)?) ?(hours?|hrs?|h|minutes?|mins?)');
+    if (m) mins = Math.round((m[1].toLowerCase() === 'an' ? 1 : +m[1]) * (/^h/i.test(m[2]) ? 60 : 1));
+    return {time: hhmm(start), mins};
   }
 
   function takeMember(w, members) {
-    // "Tell Bo to…", "Bo's", "for Bo" and plain "Bo" all mean Bo. Longest names first.
-    for (const m of [...members].sort((a, b) => b.name.length - a.name.length)) {
-      const name = m.name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      if (name && w.take(`(?:tell |remind |ask )?(?:for )?${name}(?:['’]s)?(?: to)?`)) return m;
+    // "Tell Bo to…", "Bo's", "for Bo" and plain "Bo" all mean Bo. The first one named does it,
+    // and longer names go first so "Bo Jr" isn't Bo.
+    let first = null;
+    for (const member of [...members].sort((a, b) => b.name.length - a.name.length)) {
+      const name = member.name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const m = name && w.all(`(?:tell |remind |ask )?(?:for )?${name}(?:['’]s)?(?: to)?`)[0];
+      if (m && (!first || m.index < first.m.index)) first = {m, member};
     }
-    return null;
+    if (first) w.cut(first.m);
+    return first && first.member;
   }
 
   function event(w, o) {
@@ -95,9 +130,9 @@ const Quick = (() => {
     else if (w.take('every year|yearly|annually|each year')) repeat = 'yearly';
     else if ((m = w.take(`(?:every|each) ${DAY}`))) { repeat = 'weekly'; every = index(DAYS, m[1]); }
     const t = takeTime(w);
-    let {date} = takeDate(w, o.now, o.dayFirst);
+    let {date, bad} = takeDate(w, o.now, o.dayFirst);
     if (every !== null) date = plus(o.now, (every - o.now.getDay() + 7) % 7);
-    return {title: w.title(), date: iso(date || o.now), dated: !!date, time: t ? t.time : '', allDay: !t, durationMins: t ? t.mins : 60, repeat};
+    return {title: w.title(), date: iso(date || o.now), dated: !!date, badDate: !!bad, time: t ? t.time : '', allDay: !t, durationMins: t ? t.mins : 60, repeat};
   }
 
   function chore(w, o) {
@@ -107,8 +142,8 @@ const Quick = (() => {
     else if (w.take('(?:every |on )?(?:weekdays?|school days?)')) days = [2, 3, 4, 5, 6];
     else if (w.take('(?:every |at |on )?(?:the )?weekends?')) days = [1, 7];
     else if ((m = w.take(`(?:every|each) ${DAY}`))) days = [index(DAYS, m[1]) + 1];
-    const {date} = days ? {} : takeDate(w, o.now, o.dayFirst);
-    return {title: w.title(), memberId: member ? member.id : '', days, date: days ? '' : iso(date || o.now)};
+    const {date, bad} = days ? {} : takeDate(w, o.now, o.dayFirst);
+    return {title: w.title(), memberId: member ? member.id : '', days, date: days ? '' : iso(date || o.now), badDate: !!bad};
   }
 
   function routine(w, o) {
@@ -123,15 +158,15 @@ const Quick = (() => {
 
   function meal(w, o) {
     const m = w.take('(?:for )?(breakfast|lunch|dinner|tea|supper|snack)');
-    const {date} = takeDate(w, o.now, o.dayFirst);
+    const {date, bad} = takeDate(w, o.now, o.dayFirst);
     const slot = m ? m[1].toLowerCase() : 'dinner';
-    return {title: w.title(), date: iso(date || o.now), slot: /tea|supper/.test(slot) ? 'dinner' : slot};
+    return {title: w.title(), date: iso(date || o.now), badDate: !!bad, slot: /tea|supper/.test(slot) ? 'dinner' : slot};
   }
 
   function birthday(w, o) {
-    const {date, year} = takeDate(w, o.now, o.dayFirst, true);
+    const {date, year, bad} = takeDate(w, o.now, o.dayFirst, true);
     w.take('(?:was )?born|birthday|bday');
-    return {title: w.title().replace(/['’]s$/, ''), date: date ? iso(date) : '', showAge: !!year};
+    return {title: w.title().replace(/['’]s$/, ''), date: date ? iso(date) : '', badDate: !!bad, showAge: !!year};
   }
 
   const shopping = text => text.split(/[,\n;]+/).map(t => t.trim().replace(/^and /i, '')).filter(Boolean)

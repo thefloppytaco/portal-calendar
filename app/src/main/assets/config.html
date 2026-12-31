@@ -1094,10 +1094,11 @@ async function toggleEffects(){
   } catch(e){ t.checked = !t.checked; msg(e.message, false); }
 }
 
-// Browsers save a time after each typed digit; redrawing the field then would cut the typing short.
-function typingTime(boxId){
+// Browsers save a time after each typed digit, and a meal as the next one is being typed: redrawing
+// the fields then would cut the typing short.
+function typingIn(boxId){
   const a = document.activeElement;
-  return !!a && a.type === 'time' && document.getElementById(boxId).contains(a);
+  return !!a && a.matches('input') && document.getElementById(boxId).contains(a);
 }
 
 function applyAlarm(st){
@@ -1121,7 +1122,7 @@ function applyAlarm(st){
   el('alarmChoresNote').textContent = s.choresTab ? 'Set the times under each chore on the Chores page.' : 'The Chores tab is off, so these stay quiet.';
   el('alarmRoutinesNote').textContent = s.routinesTab ? '' : 'The Routines tab is off, so these stay quiet.';
   el('alarmTimes').style.display = s.routines ? 'grid' : 'none';
-  if (!typingTime('alarmTimes')) el('alarmTimes').innerHTML = '<span></span><span>Start</span><span>Done by</span>' +
+  if (!typingIn('alarmTimes')) el('alarmTimes').innerHTML = '<span></span><span>Start</span><span>Done by</span>' +
     ['morning', 'afternoon', 'evening'].map(p => `<span>${p[0].toUpperCase() + p.slice(1)}</span>` +
       ['Start', 'End'].map(e => `<input type="time" value="${esc(s[p + e])}" aria-label="${p} ${e === 'Start' ? 'start' : 'done by'}"
         onchange="setAlarm({'${p + e}': this.value})">`).join('')).join('');
@@ -1628,7 +1629,7 @@ function renderChoreBank(){
   });
   document.getElementById('choreBank').innerHTML = picks.map(([icon, title], i) =>
     `<button class="ghost" style="padding:8px 12px;font-size:13px;${i < learned.length ? 'border:1px solid #f0584c;' : ''}"
-             onclick="pickBank('${icon}', ${JSON.stringify(title)})">${icon} ${esc(title)}</button>`).join('');
+             onclick="pickBank(${esc(JSON.stringify(icon))}, ${esc(JSON.stringify(title))})">${esc(icon)} ${esc(title)}</button>`).join('');
 }
 function pickBank(icon, title){
   document.getElementById('chIcon').value = icon;
@@ -1685,7 +1686,7 @@ function renderChores(){
 
   // Chore list
   const dayNames = ['','Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-  if (!typingTime('choreBox')) document.getElementById('choreBox').innerHTML = (st.chores || []).map(c => {
+  if (!typingIn('choreBox')) document.getElementById('choreBox').innerHTML = (st.chores || []).map(c => {
     const days = c.oneTime ? ('One time · ' + (c.date || ''))
       : (c.days || []).length === 7 ? 'Every day'
       : (c.days || []).map(d => dayNames[d]).join(' ');
@@ -1755,7 +1756,7 @@ async function addReward(){
 }
 
 // ----- timers (they run on the Portal; this only shows them) -----
-let timers = [], timersAt = 0, timerPoll;
+let timers = [], timersAt = 0, timerPoll, ringing = false;
 async function timerAct(action){
   try {
     const r = await fetch('/api/timers', action && {method:'POST', body: JSON.stringify(action)});
@@ -1765,10 +1766,11 @@ async function timerAct(action){
     if (action && action.action === 'start') document.getElementById('tmLabel').value = '';
     document.getElementById('tmBox').innerHTML = (body.ringing ? `<div class="cal-row">
       <div class="grow"><div class="cal-name">Ringing on the Portal</div></div>
-      <button style="flex:none;padding:8px 14px;" onclick="postAlarm({action:'stop'}).then(() => setTimeout(timerAct, 500))">Stop</button></div>` : '') + timers.map(t => `<div class="cal-row">
+      <button style="flex:none;padding:8px 14px;" onclick="stopRinging()">Stop</button></div>` : '') + timers.map(t => `<div class="cal-row">
       <div class="grow"><div class="cal-name">${esc(t.label)}</div><div class="cal-url"><span data-timer="${t.id}"></span>${t.paused ? ' · paused' : ''}</div></div>
       <button class="ghost" style="flex:none;padding:8px 14px;" onclick="timerAct({action:'pause', id:'${t.id}'})">${t.paused ? 'Resume' : 'Pause'}</button>
       <button class="del" aria-label="Stop ${esc(t.label)}" onclick="timerAct({action:'stop', id:'${t.id}'})">✕</button></div>`).join('');
+    if (ringing !== body.ringing) { ringing = body.ringing; if (page() === 'Today') draw(); }
     tickTimers();
     if (action) show('tmMsg', '', true);
     // Look again when the next one ends, and while it rings: it can be stopped on the Portal too.
@@ -1861,7 +1863,7 @@ const SECTION_ICON = {morning:'☀️', afternoon:'🌤️', evening:'🌙', any
 function renderRoutineBank(){
   document.getElementById('routineBank').innerHTML = ROUTINE_BANK.map(([icon, title]) =>
     `<button class="ghost" style="padding:8px 12px;font-size:13px;"
-             onclick="pickRoutineBank('${icon}', ${JSON.stringify(title)})">${icon} ${esc(title)}</button>`).join('');
+             onclick="pickRoutineBank('${icon}', ${esc(JSON.stringify(title))})">${icon} ${esc(title)}</button>`).join('');
 }
 function pickRoutineBank(icon, title){
   document.getElementById('rtIcon').value = icon;
@@ -1982,7 +1984,7 @@ function renderMeals(){
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
     days.push(d);
   }
-  document.getElementById('mealPlan').innerHTML = days.map(d => {
+  if (!typingIn('mealPlan')) document.getElementById('mealPlan').innerHTML = days.map(d => {
     const date = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
     const label = d.toLocaleDateString(undefined, {weekday:'long', month:'short', day:'numeric'});
     return `<div style="margin-bottom:14px;">
@@ -2094,7 +2096,7 @@ async function wxSearch(){
     if (!r.ok) throw new Error(results.error || 'search failed');
     document.getElementById('wxResults').innerHTML = results.length
       ? results.map(x => `<button class="ghost" style="width:100%;margin-bottom:6px;text-align:left;"
-          onclick='wxSet(${x.lat},${x.lon},${JSON.stringify(x.label)})'>📍 ${esc(x.label)}</button>`).join('')
+          onclick='wxSet(${x.lat},${x.lon},${esc(JSON.stringify(x.label))})'>📍 ${esc(x.label)}</button>`).join('')
       : '<div class="empty">No matches</div>';
     show('wxMsg', '', true);
   } catch(e){ show('wxMsg', e.message, false); }
@@ -2775,7 +2777,7 @@ async function wizWxSearch(){
     if (!r.ok) throw new Error(results.error || 'search failed');
     document.getElementById('wizWxResults').innerHTML = results.map(x =>
       `<button class="ghost" style="width:100%;margin-bottom:6px;text-align:left;"
-        onclick='wizWxSet(${x.lat},${x.lon},${JSON.stringify(x.label)})'>📍 ${esc(x.label)}</button>`).join('')
+        onclick='wizWxSet(${x.lat},${x.lon},${esc(JSON.stringify(x.label))})'>📍 ${esc(x.label)}</button>`).join('')
       || '<div class="empty">No matches</div>';
     show('wizWxMsg', '', true);
   } catch(e){ show('wizWxMsg', e.message, false); }
