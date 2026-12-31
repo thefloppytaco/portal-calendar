@@ -34,7 +34,10 @@ object FamilySync {
     const val ROLE_HUB = "hub"
     const val ROLE_SPOKE = "spoke"
 
-    /** What this spoke shows a hub that only talks to paired devices. */
+    /**
+     * What this spoke shows a hub that only talks to paired devices, stored as
+     * "<hub address> <token>". See [tokenFor].
+     */
     const val HUB_TOKEN = "sync_hub_token"
 
     private const val SERVICE_TYPE = "_portalhub._tcp."
@@ -269,7 +272,7 @@ object FamilySync {
         val body = JSONObject().put("code", code).put("name", "Another Portal")
         val reply = httpPost(ctx, "$base/pair", body.toString())
             ?: throw IllegalArgumentException("the hub didn't accept that code")
-        prefs(ctx).edit().putString(HUB_TOKEN, JSONObject(reply).getString("token")).commit()
+        prefs(ctx).edit().putString(HUB_TOKEN, "$base ${JSONObject(reply).getString("token")}").commit()
         hubLocked = false
     }
 
@@ -307,8 +310,17 @@ object FamilySync {
 
     // ----------------------------------------------------------- http
 
+    /**
+     * The saved token, but only for the hub that issued it: anything on the Wi-Fi can
+     * announce itself as a hub and would otherwise be handed the key to the real one.
+     * Elsewhere we go without, and the real hub's 401 brings up the pairing box again.
+     */
+    internal fun tokenFor(saved: String?, base: String): String? =
+        saved?.takeIf { it.startsWith("$base ") }?.removePrefix("$base ")
+
     private fun sendToken(ctx: Context, conn: HttpURLConnection) {
-        prefs(ctx).getString(HUB_TOKEN, null)?.let { conn.setRequestProperty(Pairing.HEADER, it) }
+        tokenFor(prefs(ctx).getString(HUB_TOKEN, null), "http://${conn.url.authority}")
+            ?.let { conn.setRequestProperty(Pairing.HEADER, it) }
     }
 
     private fun httpGet(ctx: Context, urlStr: String): String? {

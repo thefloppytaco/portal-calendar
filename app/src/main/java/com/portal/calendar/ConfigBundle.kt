@@ -105,21 +105,23 @@ object ConfigBundle {
         // Pairing and the backup setup belong to this device, so an import leaves them alone.
         val mine = Pairing.PREFS + Backup.PREFS
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val own = prefs.all.filterKeys { it in mine }
-        val editor = prefs.edit().clear()
-        for ((k, v) in own) when (v) {
-            is Boolean -> editor.putBoolean(k, v)
-            is Long -> editor.putLong(k, v)
-            is String -> editor.putString(k, v)
+        synchronized(Pairing) { // a phone pairing right now must not be lost
+            val own = prefs.all.filterKeys { it in mine }
+            val editor = prefs.edit().clear()
+            for ((k, v) in own) when (v) {
+                is Boolean -> editor.putBoolean(k, v)
+                is Long -> editor.putLong(k, v)
+                is String -> editor.putString(k, v)
+            }
+            for ((k, t, v) in parsedPrefs) if (k !in mine) when (t) {
+                "b" -> editor.putBoolean(k, v as Boolean)
+                "i" -> editor.putInt(k, v as Int)
+                "l" -> editor.putLong(k, v as Long)
+                "f" -> editor.putFloat(k, (v as Double).toFloat())
+                else -> editor.putString(k, v as String)
+            }
+            editor.commit()
         }
-        for ((k, t, v) in parsedPrefs) if (k !in mine) when (t) {
-            "b" -> editor.putBoolean(k, v as Boolean)
-            "i" -> editor.putInt(k, v as Int)
-            "l" -> editor.putLong(k, v as Long)
-            "f" -> editor.putFloat(k, (v as Double).toFloat())
-            else -> editor.putString(k, v as String)
-        }
-        editor.commit()
         for ((name, text) in parsedFiles) Data.writeRaw(ctx, name, text)
     }
 }

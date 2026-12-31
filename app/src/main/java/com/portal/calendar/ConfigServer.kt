@@ -38,8 +38,7 @@ class ConfigServer(
     /** Handles pairing itself, and turns away unpaired callers when pairing is on. */
     private fun gate(s: IHTTPSession): Response? {
         if (s.uri == "/pair") return pair(s)
-        if (!Pairing.required(ctx) || s.uri == "/manifest.json" || s.uri == "/icon.svg" ||
-            Pairing.isPaired(ctx, token(s))) return null
+        if (Pairing.allows(s.uri, Pairing.required(ctx), Pairing.isPaired(ctx, token(s)))) return null
         if (s.uri == "/" || s.uri == "/index.html")
             return newFixedLengthResponse(Response.Status.OK, "text/html", pairPage(""))
         // The unread body is still on the socket, so don't let keep-alive reuse it.
@@ -58,14 +57,24 @@ class ConfigServer(
                 .put("token", Pairing.add(ctx, o.optString("name", "Portal"))).toString())
         }
         val code = s.parameters["code"]?.firstOrNull().orEmpty()
-        if (code.isEmpty() || !Pairing.code.accepts(code))
+        // The board's QR is also how a paired phone opens the page: don't list it twice.
+        val paired = Pairing.isPaired(ctx, token(s))
+        if (!paired && (code.isEmpty() || !Pairing.code.accepts(code)))
             return newFixedLengthResponse(Response.Status.OK, "text/html",
                 pairPage(if (code.isEmpty()) "" else "That code is wrong or has expired."))
         return newFixedLengthResponse(Response.Status.REDIRECT, "text/html", "").apply {
             addHeader("Location", "/")
             addHeader("Cache-Control", "no-store") // it's a 301; a cached one would skip the cookie
-            setPairedCookie(s, this)
+            if (!paired) setPairedCookie(s, this)
         }
+    }
+
+    /** Turns the lock on without locking out the phone that asked for it. */
+    private fun lockFor(s: IHTTPSession, r: Response): Response {
+        Pairing.setRequired(ctx, true)
+        if (!Pairing.isPaired(ctx, token(s))) setPairedCookie(s, r)
+        onConfigChanged() // the board may be showing the plain setup QR
+        return r
     }
 
     private fun setPairedCookie(s: IHTTPSession, r: Response) {
@@ -219,13 +228,15 @@ class ConfigServer(
         s.uri == "/api/pairing" && s.method == Method.POST -> {
             val o = org.json.JSONObject(readBody(s))
             o.optString("remove").takeIf { it.isNotEmpty() }?.let { Pairing.remove(ctx, it) }
-            if (o.has("required")) {
-                Pairing.setRequired(ctx, o.getBoolean("required"))
-                onConfigChanged() // the board may be showing the plain setup QR
+            val ok = json("{\"ok\":true}")
+            if (o.optBoolean("required")) lockFor(s, ok)
+            else {
+                if (o.has("required")) {
+                    Pairing.setRequired(ctx, o.getBoolean("required"))
+                    onConfigChanged()
+                }
+                ok
             }
-            // Whoever turns the lock on must not lock themselves out.
-            val joins = o.optBoolean("required") && !Pairing.isPaired(ctx, token(s))
-            json("{\"ok\":true}").apply { if (joins) setPairedCookie(s, this) }
         }
         s.uri == "/api/pin" && s.method == Method.GET ->
             json("{\"enabled\":${store.pin().isNotEmpty()}}")
@@ -422,12 +433,19 @@ class ConfigServer(
             json(FamilySync.statusJson(ctx))
         s.uri == "/api/familysync" && s.method == Method.POST -> {
             val o = org.json.JSONObject(readBody(s))
-            FamilySync.setConfig(ctx,
-                if (o.has("role")) o.getString("role") else null,
-                if (o.has("manualHub")) o.getString("manualHub") else null,
-                if (o.has("mirrorAll")) o.getBoolean("mirrorAll") else null)
-            o.optString("hubCode").takeIf { it.isNotEmpty() }?.let { FamilySync.pairWithHub(ctx, it) }
-            json(FamilySync.statusJson(ctx))
+            val hubCode = o.optString("hubCode")
+            if (hubCode.isNotEmpty()) {
+                // Not via setConfig: that restarts discovery and forgets the hub we found.
+                FamilySync.pairWithHub(ctx, hubCode)
+                // We now hold the hub's data and a key to it, so an open page here would bypass its lock.
+                lockFor(s, json(FamilySync.statusJson(ctx)))
+            } else {
+                FamilySync.setConfig(ctx,
+                    if (o.has("role")) o.getString("role") else null,
+                    if (o.has("manualHub")) o.getString("manualHub") else null,
+                    if (o.has("mirrorAll")) o.getBoolean("mirrorAll") else null)
+                json(FamilySync.statusJson(ctx))
+            }
         }
         // Served by a hub to its spokes: raw shared family files (no secrets).
         s.uri == "/api/family" && s.method == Method.GET ->

@@ -142,7 +142,9 @@ and no account — just your Wi-Fi.
   the touchscreen, while chore and list check-offs stay kid-friendly.
 - **Paired phones (optional)** — turn it on under More → Phones and locks and only phones that have
   scanned the code on the board can open the setup page. Remove a phone any time; a
-  Portal that follows this one pairs with the same code.
+  Portal that follows this one pairs with the same code, and its own page is locked too.
+  Pair two devices if you use a kid-lock PIN: with the PIN forgotten and no paired phone
+  left, the only way back in is clearing the app's data.
 - **Idle screen, your call** — keep the calendar up as a true always-on display,
   **or** let it hand off to the Portal's screensaver after a few idle minutes (gentler
   on the panel; a tap brings the board right back), or leave it off entirely.

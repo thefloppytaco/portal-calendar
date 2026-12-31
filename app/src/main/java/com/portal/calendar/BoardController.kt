@@ -1920,10 +1920,7 @@ class BoardController(private val baseCtx: Context) {
         val cal = currentTab == 0
         weekPanel.visibility = if (cal && !empty) View.VISIBLE else View.GONE
         setupPanel.visibility = if (cal && empty) View.VISIBLE else View.GONE
-        if (cal && empty) {
-            setupUrlText.text = setupText()
-            setupQr.setImageBitmap(qrBitmap(setupLink(), dp(252)))
-        }
+        refreshSetupCodes()
     }
 
     private fun buildMonthContainer(): LinearLayout {
@@ -2461,9 +2458,8 @@ class BoardController(private val baseCtx: Context) {
     }
 
     private fun showSettingsOverlay() {
-        overlayUrl.text = setupText()
-        overlayQr.setImageBitmap(qrBitmap(setupLink(), dp(210)))
         settingsOverlay.visibility = View.VISIBLE
+        refreshSetupCodes()
     }
 
     private fun showDetails(ev: EventInstance) {
@@ -2890,7 +2886,10 @@ class BoardController(private val baseCtx: Context) {
             clockFmt = timeFormat()
         }
         val time = clockFmt!!.format(now.time)
-        if (clockText.text?.toString() != time) clockText.text = time
+        if (clockText.text?.toString() != time) {
+            clockText.text = time
+            refreshSetupCodes() // once a minute: the pairing code expires while it's on screen
+        }
         val date = dateFmt.format(now.time)
         if (dateText.text?.toString() != date) dateText.text = date
         val stamp = "${now.get(Calendar.YEAR)}-${now.get(Calendar.DAY_OF_YEAR)}"
@@ -3231,14 +3230,21 @@ class BoardController(private val baseCtx: Context) {
     private fun setupUrl(): String =
         "http://" + (wifiIp() ?: "<portal-ip>") + ":" + ConfigServer.PORT
 
-    /** What the QR opens: with pairing on, scanning it also pairs the phone. */
-    private fun setupLink(): String =
-        if (Pairing.required(ctx)) setupUrl() + "/pair?code=" + Pairing.code.current() else setupUrl()
+    /** Keeps whichever setup QR is on screen current; redraws only when it changed. */
+    private fun refreshSetupCodes() {
+        if (setupPanel.visibility == View.VISIBLE) showSetupCode(setupUrlText, setupQr, 252)
+        if (settingsOverlay.visibility == View.VISIBLE) showSetupCode(overlayUrl, overlayQr, 210)
+    }
 
-    private fun setupText(): String =
-        if (Pairing.required(ctx))
-            setupUrl() + "\nPairing code: " + Pairing.code.current().chunked(4).joinToString(" ")
-        else setupUrl()
+    /** With pairing on, the text includes the code and scanning the QR also pairs the phone. */
+    private fun showSetupCode(label: TextView, qr: ImageView, size: Int) {
+        val url = setupUrl()
+        val code = if (Pairing.required(ctx)) Pairing.code.current() else null
+        val text = if (code == null) url else "$url\nPairing code: " + code.chunked(4).joinToString(" ")
+        if (label.text.toString() == text) return
+        label.text = text
+        qr.setImageBitmap(qrBitmap(if (code == null) url else "$url/pair?code=$code", dp(size)))
+    }
 
     private fun wifiIp(): String? {
         val wm = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
