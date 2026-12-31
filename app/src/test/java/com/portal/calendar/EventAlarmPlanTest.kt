@@ -1,6 +1,7 @@
 package com.portal.calendar
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -48,6 +49,19 @@ class EventAlarmPlanTest {
 
     @Test fun `setting the clock back does not silence later events`() =
         assertEquals(now + min, next(listOf(ev(now + min)), now + 60 * min, now)!!.at)
+
+    @Test fun `an alarm rings once, even a little late, but not hours late`() {
+        assertTrue(EventAlarmPlan.stillRings(now, 0, now))
+        assertTrue(EventAlarmPlan.stillRings(now, now - 60 * min, now + 9 * min)) // delayed by doze
+        assertFalse(EventAlarmPlan.stillRings(now, now, now)) // a second sync armed it again
+        assertFalse(EventAlarmPlan.stillRings(now, 0, now + 5 * 60 * min)) // clock moved forward
+    }
+
+    @Test fun `a repeat after the clock steps back does not hide the next event`() {
+        val events = listOf(ev(now, "rang"), ev(now + 5 * min, "next"))
+        assertEquals(now, next(events, now, now - 10_000)!!.at) // armed again, then refused by stillRings
+        assertEquals(now + 5 * min, next(events, now, now)!!.at)
+    }
 
     @Test fun `a calendar switched off stays quiet`() {
         val items = items(listOf(ev(now, "a", feed = "Work"), ev(now, "b", feed = "Family")), setOf("Work"))

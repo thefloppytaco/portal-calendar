@@ -28,10 +28,22 @@ class EventAlarmService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var track: AudioTrack? = null
     private var lock: PowerManager.WakeLock? = null
+    private var lastStartId = 0
+
+    /**
+     * Names the last start seen, so Android refuses if another alarm is on its way in: stopping
+     * then would crash the app. Tries again in case that one turns out not to ring.
+     */
+    private val timeUp = object : Runnable {
+        override fun run() {
+            if (!stopSelfResult(lastStartId)) handler.postDelayed(this, 1000)
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         val at = intent?.getLongExtra(EventAlarm.EXTRA_AT, 0) ?: 0
         val new = intent?.getStringArrayExtra(EventAlarm.EXTRA_DUE).orEmpty().map(EventAlarmPlan.Due::decode)
         val redelivered = flags and START_FLAG_REDELIVERY != 0 // killed mid-ring: carry on
@@ -42,7 +54,7 @@ class EventAlarmService : Service() {
         }
         // Required within seconds of startForegroundService, even if there's nothing to ring.
         startForeground(NOTIFICATION_ID, notification())
-        if (!ringing) stopSelf()
+        if (!ringing) stopSelf(startId)
         listener?.invoke() // an open Stop screen adds the new event
         return if (ringing) START_REDELIVER_INTENT else START_NOT_STICKY
     }
@@ -61,7 +73,7 @@ class EventAlarmService : Service() {
         handler.removeCallbacksAndMessages(null)
         // Counted from the latest thing to ring, so a new one always gets its full time.
         val limit = EventAlarmSettings.load(this).maxMinutes
-        if (limit > 0) handler.postDelayed({ stopSelf() }, limit * 60_000L)
+        if (limit > 0) handler.postDelayed(timeUp, limit * 60_000L)
         for (delay in longArrayOf(300, 1500, 3500, 7000))
             handler.postDelayed({ EventAlarmActivity.showIfRinging(this) }, delay)
     }
