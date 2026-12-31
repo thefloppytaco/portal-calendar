@@ -21,7 +21,7 @@ object ConfigBundle {
 
     // Prefs that are caches/short-lived — re-derived on the target device.
     private val SKIP_PREFS = setOf("g_access", "g_token_exp", "event_alarm_last", "event_alarm_snoozed") +
-        Pairing.PREFS
+        Pairing.PREFS + Backup.PREFS
 
     private val DATA_FILES = listOf(
         "members.json", "lists.json", "chores.json", "chore_done.json",
@@ -102,16 +102,17 @@ object ConfigBundle {
         }
 
         // Apply (validated): replace config prefs wholesale, then data files.
-        // Pairing belongs to this device: an import must neither unlock the page
-        // nor lock out the phone doing the importing.
+        // Pairing and the backup setup belong to this device, so an import leaves them alone.
+        val mine = Pairing.PREFS + Backup.PREFS
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val pairing = prefs.all.filterKeys { it in Pairing.PREFS }
+        val own = prefs.all.filterKeys { it in mine }
         val editor = prefs.edit().clear()
-        for ((k, v) in pairing) when (v) {
+        for ((k, v) in own) when (v) {
             is Boolean -> editor.putBoolean(k, v)
+            is Long -> editor.putLong(k, v)
             is String -> editor.putString(k, v)
         }
-        for ((k, t, v) in parsedPrefs) if (k !in Pairing.PREFS) when (t) {
+        for ((k, t, v) in parsedPrefs) if (k !in mine) when (t) {
             "b" -> editor.putBoolean(k, v as Boolean)
             "i" -> editor.putInt(k, v as Int)
             "l" -> editor.putLong(k, v as Long)

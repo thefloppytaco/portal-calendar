@@ -64,6 +64,7 @@ class App : Application() {
         })
         if (Screensaver.isEnabled(this)) KeepAliveService.start(this)
         EventAlarm.init(this)
+        Backup.schedule(this)
         FamilySync.applyRole(this) // hub advertises / spoke discovers + polls
     }
 

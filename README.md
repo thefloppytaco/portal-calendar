@@ -133,6 +133,11 @@ and no account — just your Wi-Fi.
 - **Idle screen, your call** — keep the calendar up as a true always-on display,
   **or** let it hand off to the Portal's screensaver after a few idle minutes (gentler
   on the panel; a tap brings the board right back), or leave it off entirely.
+- **Cloud backup (optional)** — every night or week, everything on the Portal is saved
+  to your own Google Drive, encrypted with a password only you know. The last 7 versions
+  are kept, Settings warns you if backups are being missed, and a restore can be undone.
+  Needs the Google connection plus the Google Drive API turned on in the same Cloud
+  project. No Google? Download the same encrypted file instead.
 - **Backup & clone** — export the whole setup (calendars, members, chores/lists/meals,
   layout, *and* your connected accounts + AI key) as one code and paste it into another
   Portal to clone it. The code holds credentials, so keep it private.
