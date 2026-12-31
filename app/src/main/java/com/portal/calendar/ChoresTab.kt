@@ -213,7 +213,8 @@ class ChoresTab(
                     typeface = Typeface.DEFAULT_BOLD
                 })
                 card.setOnLongClickListener {
-                    onRemoveChore(c.optString("id"), "${c.optString("icon")} ${c.optString("title")} ($name)")
+                    val who = if (shared) "everyone's turns" else name
+                    onRemoveChore(c.optString("id"), "${c.optString("icon")} ${c.optString("title")} ($who)")
                     true
                 }
                 card.setOnClickListener {

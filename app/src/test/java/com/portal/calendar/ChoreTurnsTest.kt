@@ -25,6 +25,17 @@ class ChoreTurnsTest {
         assertEquals("aaaaaabbbbbbbc", turns(ChoreTurns.EACH_WEEK, everyDay, 14, weekStart = 1))
     }
 
+    @Test fun `a weekly chore added after its last day this week still starts with the first person`() {
+        val saturday = LocalDate.of(2027, 1, 2)
+        val monToFri = setOf(2, 3, 4, 5, 6)
+        fun on(day: Int, weekStart: Int) = ChoreTurns.whose(
+            abc, ChoreTurns.EACH_WEEK, monToFri, saturday, LocalDate.of(2027, 1, day), weekStart)
+        for (weekStart in 1..7)
+            assertEquals("week starts on $weekStart", "a", on(4, weekStart))
+        // Sunday the 3rd is before the first due day, and in the week before it when weeks start on Monday.
+        assertEquals("aaabbc", listOf(2, 3, 8, 11, 15, 18).joinToString("") { on(it, 2) })
+    }
+
     @Test fun `starts with the first person, even if asked about an earlier day`() =
         assertEquals("a", ChoreTurns.whose(abc, ChoreTurns.EACH_TIME, everyDay, monday, monday.minusDays(3), 2))
 

@@ -151,6 +151,7 @@ object Chores {
                         }
                         if (turns != null) chore.put("turns", turns)
                             .put("turnIds", JSONArray(people)).put("turnStart", dayFmt().format(Date()))
+                            .put("turnWeekStart", ConfigStore(ctx).weekStartResolved())
                         arr.put(chore)
                     }
                 }
@@ -237,11 +238,13 @@ object Chores {
             if (ids == null) chore.optString("memberId")
             else {
                 val days = chore.optJSONArray("days")
+                // The chore's own week start, as Portals in sync can have different settings.
                 ChoreTurns.whose(
                     (0 until ids.length()).map { ids.optString(it) }.filter { it in family },
                     chore.optString("turns"),
                     if (days == null) (1..7).toSet() else (0 until days.length()).map { days.optInt(it) }.toSet(),
-                    LocalDate.parse(chore.getString("turnStart")), LocalDate.parse(date), weekStart)
+                    LocalDate.parse(chore.getString("turnStart")), LocalDate.parse(date),
+                    chore.optInt("turnWeekStart", weekStart))
             }
         }
     }
