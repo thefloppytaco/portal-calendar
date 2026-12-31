@@ -37,9 +37,14 @@ object Pairing {
 
     private fun list(ctx: Context) = devices(ctx).let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
 
+    @Synchronized
     fun setRequired(ctx: Context, on: Boolean) {
         prefs(ctx).edit().putBoolean(REQUIRED, on).commit()
     }
+
+    /** Whether the page or API at [uri] may be served to this caller. */
+    fun allows(uri: String, required: Boolean, paired: Boolean): Boolean =
+        !required || paired || uri == "/manifest.json" || uri == "/icon.svg"
 
     fun isPaired(ctx: Context, token: String?): Boolean {
         if (token.isNullOrEmpty() || token.length > 128) return false

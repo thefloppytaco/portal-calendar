@@ -41,6 +41,25 @@ class PairingCodeTest {
         assertFalse(pc.accepts(c))
     }
 
+    @Test fun lockedPageServesOnlyPairedCallers() {
+        for (uri in listOf("/", "/api/export", "/api/family/full", "/oauth", "/icon.svg/", "//manifest.json", "")) {
+            assertFalse(uri, Pairing.allows(uri, required = true, paired = false))
+            assertTrue(uri, Pairing.allows(uri, required = true, paired = true))
+            assertTrue(uri, Pairing.allows(uri, required = false, paired = false))
+        }
+        assertTrue(Pairing.allows("/manifest.json", required = true, paired = false))
+        assertTrue(Pairing.allows("/icon.svg", required = true, paired = false))
+    }
+
+    @Test fun hubTokenGoesOnlyToTheHubThatIssuedIt() {
+        val saved = "http://192.168.1.4:8090 abc123"
+        assertEquals("abc123", FamilySync.tokenFor(saved, "http://192.168.1.4:8090"))
+        assertNull(FamilySync.tokenFor(saved, "http://192.168.1.40:8090"))
+        assertNull(FamilySync.tokenFor(saved, "http://192.168.1.4:80"))
+        assertNull(FamilySync.tokenFor("abc123", "http://192.168.1.4:8090")) // saved without an address
+        assertNull(FamilySync.tokenFor(null, "http://192.168.1.4:8090"))
+    }
+
     @Test fun tokensAreLongRandomAndHashed() {
         val t = PairingCode.newToken()
         assertEquals(64, t.length)

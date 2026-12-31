@@ -381,6 +381,7 @@
           <input type="text" id="syncCode" placeholder="1234 5678" inputmode="numeric" autocomplete="off" style="margin:0;">
           <button class="ghost" style="flex:none;" onclick="pairHub()">Pair</button>
         </div>
+        <div style="font-size:12px;color:#8b949e;margin-top:4px;">Pairing also locks this Portal's page to paired phones, because it can then read and change the hub's data. This phone stays paired.</div>
       </div>
       <label style="display:flex;align-items:center;gap:10px;font-size:14px;margin-top:12px;">
         <input type="checkbox" id="syncMirror" onchange="saveSync()" style="width:20px;height:20px;flex:none;">
@@ -949,6 +950,7 @@ async function pairHub(){
     if (!r.ok) throw new Error(st.error || 'failed');
     document.getElementById('syncCode').value = '';
     applySync(st);
+    loadPairing(); // this Portal's own lock is on now
     show('syncMsg', '✓ Paired with the hub', true);
   } catch(e){ show('syncMsg', e.message, false); }
 }
