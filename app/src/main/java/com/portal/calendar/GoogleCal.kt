@@ -138,26 +138,31 @@ object GoogleCal {
         fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
         for ((calId, _) in calendars(ctx)) {
             val listReq = Request.Builder()
-                .url("$API/calendars/${enc(calId)}/events?iCalUID=${enc(uid)}&showDeleted=false&maxResults=10")
+                .url("$API/calendars/${enc(calId)}/events?iCalUID=${enc(uid)}&showDeleted=false&maxResults=2500")
                 .header("Authorization", "Bearer $token").get().build()
             val items = client.newCall(listReq).execute().use { r ->
                 if (r.code !in 200..299) return@use null
                 JSONObject(r.body?.string() ?: "{}").optJSONArray("items")
             } ?: continue
-            for (i in 0 until items.length()) {
-                val id = items.getJSONObject(i).optString("id")
-                if (id.isEmpty()) continue
+            // Deleting the main event removes every date. Without one, only single dates are here.
+            val live = live(items)
+            val targets = live.filter { !it.has("recurringEventId") }.ifEmpty { live }
+            val gone = targets.count { item ->
                 val delReq = Request.Builder()
-                    .url("$API/calendars/${enc(calId)}/events/${enc(id)}")
+                    .url("$API/calendars/${enc(calId)}/events/${enc(item.getString("id"))}")
                     .header("Authorization", "Bearer $token").delete().build()
-                val ok = client.newCall(delReq).execute().use {
+                client.newCall(delReq).execute().use {
                     it.code in 200..299 || it.code == 404 || it.code == 410 // already gone = success
                 }
-                if (ok) return true
             }
+            if (targets.isNotEmpty() && gone == targets.size) return true
         }
         return false
     }
+
+    /** Google also lists the deleted dates of a series, as cancelled events. */
+    private fun live(items: JSONArray): List<JSONObject> =
+        (0 until items.length()).map { items.getJSONObject(it) }.filter { it.optString("status") != "cancelled" }
 
     fun addEvent(ctx: Context, calendarId: String, title: String,
                  startMillis: Long, endMillis: Long, allDay: Boolean,
@@ -176,34 +181,46 @@ object GoogleCal {
     }
 
     /**
-     * Renames and, if [timing] is given, moves the event with this iCal UID. A repeating
-     * event is renamed everywhere. Returns false if no connected calendar has it.
+     * Renames the event with this iCal UID if [title] is given and moves it if [timing] is.
+     * The calendar that [feedUrl] publishes is tried first, because guests' calendars hold
+     * copies with the same UID. Returns false if no connected calendar has it, and throws if
+     * one couldn't be searched.
      */
-    fun editByUid(ctx: Context, uid: String, title: String, timing: IcsText.Timing?): Boolean {
+    fun editByUid(ctx: Context, feedUrl: String, uid: String, title: String?, oldTitle: String,
+                  timing: IcsText.Timing?): Boolean {
         val token = accessToken(ctx)
         fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
-        var changed = false
-        for ((calId, _) in calendars(ctx)) {
+        var failed: Int? = null
+        for ((calId, _) in calendars(ctx).sortedByDescending { "/ical/${enc(it.first)}/" in feedUrl }) {
             val events = "$API/calendars/${enc(calId)}/events"
-            val find = Request.Builder().url("$events?iCalUID=${enc(uid)}&showDeleted=false&maxResults=50")
+            val find = Request.Builder().url("$events?iCalUID=${enc(uid)}&showDeleted=false&maxResults=2500")
                 .header("Authorization", "Bearer $token").get().build()
             val items = client.newCall(find).execute().use { r ->
+                if (r.code !in 200..299 && r.code != 404 && r.code != 410) failed = r.code
                 if (r.code in 200..299) JSONObject(r.body?.string() ?: "{}").optJSONArray("items") else null
             } ?: continue
-            for (i in 0 until items.length()) {
-                val item = items.getJSONObject(i)
+            val live = live(items)
+            if (live.isEmpty()) continue
+            val main = live.firstOrNull { !it.has("recurringEventId") }
+            // The main event first: if a later request fails, trying again still finds the old names.
+            val targets = live.sortedBy { it !== main }.filter {
+                timing != null || IcsText.renames(it === main, it.optString("summary"), main?.optString("summary"), oldTitle)
+            }
+            if (targets.isEmpty()) throw IllegalArgumentException(IcsText.CHANGED)
+            for (item in targets) {
                 if (timing != null && (item.has("recurrence") || item.has("recurringEventId")))
                     throw IllegalArgumentException("a repeating event can only be renamed here")
-                val body = (timing?.let { timing(it) } ?: JSONObject()).put("summary", title)
+                val body = timing?.let { timing(it) } ?: JSONObject()
+                title?.let { body.put("summary", it) }
                 val req = Request.Builder().url("$events/${enc(item.getString("id"))}")
                     .header("Authorization", "Bearer $token").patch(body.toString().toRequestBody(JSON)).build()
                 val code = client.newCall(req).execute().use { it.code }
                 if (code == 403) throw IllegalArgumentException("that calendar is read-only")
                 if (code !in 200..299) throw IllegalArgumentException("Google refused the change (HTTP $code)")
-                changed = true
             }
-            if (changed) return true
+            return true
         }
+        failed?.let { throw IllegalArgumentException("Google error HTTP $it") }
         return false
     }
 

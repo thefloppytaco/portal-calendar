@@ -343,7 +343,7 @@ class ConfigServer(
                 o.getString("date"), time,
                 o.optInt("durationMins", 60), allDay)
             if (o.has("uid")) {
-                val ev = EventEdits.find(o.getString("uid"), o.getLong("was"))
+                val ev = EventEdits.find(o.getString("uid"), o.getLong("was"), o.getString("feed"))
                 // The form has no end date, so an all-day event keeps its number of days.
                 if (ev.recurring) EventEdits.save(ctx, ev, title, IcsText.Timing(ev.start, ev.end, ev.allDay))
                 else EventEdits.save(ctx, ev, title, IcsText.Timing(start,

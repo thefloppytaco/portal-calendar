@@ -55,15 +55,18 @@ object Writers {
         }
     }
 
-    /** Changes an event on whichever connected account holds it. False if none does. */
-    fun editEvent(ctx: Context, uid: String, title: String, timing: IcsText.Timing?): Boolean {
-        val tries = listOfNotNull(
-            { GoogleCal.editByUid(ctx, uid, title, timing) }.takeIf { GoogleCal.isConnected(ctx) },
-            { CalDav.editByUid(ctx, uid, title, timing) }.takeIf { CalDav.isConnected(ctx) })
-        // One account being unreachable mustn't hide that the event is on the other.
-        val results = tries.map { attempt -> runCatching(attempt).also { if (it.getOrDefault(false)) return true } }
-        results.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
-        return false
+    /**
+     * Changes [ev] in the calendar it was read from. An invitation puts copies with the same UID
+     * on the guests' calendars, and changing one of those would leave the real event as it was.
+     * So if the account it most likely lives on fails, this throws instead of trying the other.
+     * False if no connected account holds it.
+     */
+    fun editEvent(ctx: Context, ev: EventInstance, title: String?, timing: IcsText.Timing?): Boolean {
+        val feedUrl = ev.feed?.url.orEmpty()
+        if (ev.feed?.source == "caldav") return CalDav.editByUid(ctx, feedUrl, ev.uid, title, ev.title, timing)
+        val google = { GoogleCal.isConnected(ctx) && GoogleCal.editByUid(ctx, feedUrl, ev.uid, title, ev.title, timing) }
+        val caldav = { CalDav.isConnected(ctx) && CalDav.editByUid(ctx, null, ev.uid, title, ev.title, timing) }
+        return if ("://calendar.google.com/" in feedUrl) google() || caldav() else caldav() || google()
     }
 
     /**

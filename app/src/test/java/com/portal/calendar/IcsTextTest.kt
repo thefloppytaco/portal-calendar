@@ -38,7 +38,7 @@ class IcsTextTest {
     """.trimIndent()
 
     @Test fun `an edit changes the name and time and keeps the rest`() {
-        val out = IcsText.edit(stored, "New; name", Timing(at("2027-01-06T09:00:00Z"), at("2027-01-06T09:45:00Z"), false), london, now)
+        val out = IcsText.edit(stored, "New; name", "Old", Timing(at("2027-01-06T09:00:00Z"), at("2027-01-06T09:45:00Z"), false), london, now)
         val e = Biweekly.parse(out).first().events.single()
         assertEquals("New; name", e.summary.value)
         assertEquals(at("2027-01-06T09:00:00Z"), e.dateStart.value.time)
@@ -52,7 +52,7 @@ class IcsTextTest {
     }
 
     @Test fun `a rename leaves the time exactly as written`() {
-        val out = IcsText.edit(stored, "New", null, london, now)
+        val out = IcsText.edit(stored, "New", "Old", null, london, now)
         assertTrue(out.contains("DTSTART;TZID=Europe/London:20270105T100000\r\n"))
         assertTrue(out.contains("DURATION:PT1H\r\n"))
     }
@@ -60,11 +60,41 @@ class IcsTextTest {
     @Test fun `a series can be renamed, with its exceptions, but not moved`() {
         val series = stored.replace("LOCATION:", "RRULE:FREQ=WEEKLY\nLOCATION:")
         val both = series.replace("END:VCALENDAR", "BEGIN:VEVENT\nUID:a\nRECURRENCE-ID:20270112T100000Z\nDTSTART:20270112T110000Z\nSUMMARY:Old\nEND:VEVENT\nEND:VCALENDAR")
-        assertEquals(listOf("New", "New"), Biweekly.parse(IcsText.edit(both, "New", null, london, now)).first().events.map { it.summary.value })
+        assertEquals(listOf("New", "New"), Biweekly.parse(IcsText.edit(both, "New", "Old", null, london, now)).first().events.map { it.summary.value })
         try {
-            IcsText.edit(series, "New", Timing(0, 1, false), london, now)
+            IcsText.edit(series, "New", "Old", Timing(0, 1, false), london, now)
             fail("moved a series")
         } catch (e: IllegalArgumentException) { }
+    }
+
+    @Test fun `a move leaves the name exactly as written`() {
+        val moved = Timing(at("2027-01-06T09:00:00Z"), at("2027-01-06T09:45:00Z"), false)
+        val out = IcsText.edit(stored, null, "Stale", moved, london, now)
+        assertEquals(1, Regex("(?m)^SUMMARY:Old name").findAll(out).count())
+        assertEquals(at("2027-01-06T09:00:00Z"), Biweekly.parse(out).first().events.single().dateStart.value.time)
+        val unnamed = stored.replace(Regex("SUMMARY:Old.*\n.*\n"), "")
+        assertEquals(null, Biweekly.parse(IcsText.edit(unnamed, null, "(untitled)", moved, london, now)).first().events.single().summary)
+    }
+
+    private fun date(day: Int, name: String) =
+        "BEGIN:VEVENT\nUID:a\nRECURRENCE-ID:202701${day}T100000Z\nDTSTART:202701${day}T110000Z\nSEQUENCE:4\nSUMMARY:$name\nEND:VEVENT\n"
+
+    @Test fun `renaming a series keeps the names that single dates were given`() {
+        val own = date(12, "Football\\, final")
+        // A changed date may come before the main event. The board still knows the older name "Kickabout".
+        val ics = "BEGIN:VCALENDAR\n" + own +
+            "BEGIN:VEVENT\nUID:a\nDTSTART:20270105T100000Z\nRRULE:FREQ=WEEKLY\nSUMMARY:Football\nEND:VEVENT\n" +
+            date(19, "Football") + date(26, "Kickabout") + "END:VCALENDAR\n"
+        val out = IcsText.edit(ics, "Soccer", "Kickabout", null, london, now)
+        assertEquals(listOf("Football, final", "Soccer", "Soccer", "Soccer"), Biweekly.parse(out).first().events.map { it.summary.value })
+        assertTrue(out.contains(own.replace("\n", "\r\n")))
+    }
+
+    @Test fun `nothing is written when there is nothing to change`() {
+        for (ics in listOf("", "not a calendar", "BEGIN:VCALENDAR\n" + date(12, "Other") + "END:VCALENDAR\n")) try {
+            IcsText.edit(ics, "New", "Old", null, london, now)
+            fail("edited: $ics")
+        } catch (e: IllegalArgumentException) { assertEquals(IcsText.CHANGED, e.message) }
     }
 
     @Test fun `a weekly event stays at the same local time when the clocks change`() {

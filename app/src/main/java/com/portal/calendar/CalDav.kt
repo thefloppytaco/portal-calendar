@@ -117,9 +117,17 @@ object CalDav {
         return client(ctx).addEvent(target, title, startMillis, endMillis, allDay, repeat)
     }
 
-    /** Changes the VEVENT with this UID on whichever connected calendar holds it. False if none does. */
-    fun editByUid(ctx: Context, uid: String, title: String, timing: IcsText.Timing?): Boolean =
-        client(ctx).editByUid(calendars(ctx).map { it.href }, uid, title, timing)
+    /**
+     * Changes the VEVENT with this UID in the calendar at [calendarHref], or without one on
+     * whichever connected calendar holds it. False if it isn't there.
+     */
+    fun editByUid(ctx: Context, calendarHref: String?, uid: String, title: String?, oldTitle: String,
+                  timing: IcsText.Timing?): Boolean {
+        val hrefs = calendars(ctx).map { it.href }
+        if (calendarHref != null && !CalDavXml.isOnAccount(calendarHref, server(ctx), hrefs))
+            throw IllegalArgumentException("not on the connected CalDAV account")
+        return client(ctx).editByUid(calendarHref?.let { listOf(it) } ?: hrefs, uid, title, oldTitle, timing)
+    }
 
     /**
      * Deletes the VEVENT with this UID from whichever connected calendar holds
