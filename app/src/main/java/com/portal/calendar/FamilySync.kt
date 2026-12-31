@@ -57,7 +57,7 @@ object FamilySync {
         "sync_role", "sync_hub_manual", "sync_mirror_all", "sync_full_hash",
         "idle_mode", "idle_yield_min", "idle_takeover", "ui_scale", "orientation",
         "orientation_swap", "event_alarm", "event_alarm_last",
-        "event_alarm_settings", "event_alarm_snoozed")
+        "event_alarm_settings", "event_alarm_snoozed", Timers.PREF)
 
     private val pushExec = Executors.newSingleThreadExecutor()
     private val pullExec = Executors.newSingleThreadExecutor()

@@ -13,7 +13,7 @@ object EventAlarmPlan {
 
     /** What an alarm is for, in the order the alarm screen lists them. */
     enum class Kind(val heading: String) {
-        TEST(""), CALENDAR("📅 Calendar"), CHORE("⭐ Chores"), ROUTINE("✅ Routines")
+        TEST(""), TIMER("⏲ Timer"), CALENDAR("📅 Calendar"), CHORE("⭐ Chores"), ROUTINE("✅ Routines")
     }
 
     /**
