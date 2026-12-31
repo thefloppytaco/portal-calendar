@@ -1,12 +1,14 @@
 package com.portal.calendar
 
 import android.content.Context
+import android.text.format.DateFormat
 import com.portal.calendar.EventAlarmPlan.Due
 import com.portal.calendar.EventAlarmPlan.Item
 import com.portal.calendar.EventAlarmPlan.Kind
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 
 /** Everything that could ring from [now] on: what the family has planned, as [settings] allow. */
@@ -15,7 +17,9 @@ class EventAlarmSources(private val ctx: Context, private val settings: EventAla
     private val names = Members.all(ctx).associate { it.id to it.name }
 
     fun items(events: List<EventInstance>): List<Item> =
-        EventAlarmPlan.events(events, settings.offCalendars) + chores() + routines()
+        EventAlarmPlan.events(events, settings.offCalendars, settings.leads) {
+            DateFormat.getTimeFormat(ctx).format(Date(it))
+        } + chores() + routines()
 
     private fun chores(): List<Item> {
         if (!settings.chores || !settings.choresTab(ctx)) return emptyList()
@@ -45,8 +49,8 @@ class EventAlarmSources(private val ctx: Context, private val settings: EventAla
                 val left = tasks.filter { it.isDue(day) }
                 if (left.isEmpty()) return@mapNotNull null
                 val who = left.mapNotNull { names[it.json.optString("memberId")] }.distinct()
-                val suffix = if (who.isEmpty()) "" else " · " + who.joinToString(", ")
-                Item(day.timeInMillis, Due(kind, "$label: $name$suffix"))
+                val suffix = if (who.isEmpty()) "" else EventAlarmPlan.NAMES + who.joinToString(", ")
+                Item(day.timeInMillis, Due(kind, "$label: $name$suffix", day.timeInMillis))
             }
         }
 

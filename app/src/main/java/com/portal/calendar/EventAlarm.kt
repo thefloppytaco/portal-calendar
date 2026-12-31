@@ -30,6 +30,7 @@ object EventAlarm {
 
     private const val PREF_ON = "event_alarm"
     private const val PREF_LAST = "event_alarm_last"
+    private const val PREF_SNOOZED = "event_alarm_snoozed"
 
     private val main = Handler(Looper.getMainLooper())
 
@@ -44,7 +45,7 @@ object EventAlarm {
     fun setEnabled(ctx: Context, on: Boolean) {
         if (on == isEnabled(ctx)) return
         // Starting "last rung" at now keeps an event already under way from ringing at once.
-        prefs(ctx).edit().putBoolean(PREF_ON, on)
+        prefs(ctx).edit().putBoolean(PREF_ON, on).remove(PREF_SNOOZED)
             .putLong(PREF_LAST, System.currentTimeMillis()).commit()
         main.post {
             if (!on) EventAlarmService.stop(ctx)
@@ -79,12 +80,32 @@ object EventAlarm {
         return true
     }
 
+    /** Rings waiting out a snooze: a set of "time|what", so it survives the app being killed. */
+    private fun snoozes(ctx: Context, now: Long): List<EventAlarmPlan.Item> =
+        prefs(ctx).getStringSet(PREF_SNOOZED, null).orEmpty().map {
+            EventAlarmPlan.Item(it.substringBefore('|').toLong(), EventAlarmPlan.Due.decode(it.substringAfter('|')))
+        }.filter { it.at > now - EventAlarmPlan.GRACE_MS }
+
+    /** Main thread. Silences the alarm and brings the same things back in a few minutes. */
+    fun snooze(ctx: Context) {
+        val now = System.currentTimeMillis()
+        val due = EventAlarmService.due
+        if (due.isEmpty()) return
+        val at = now + EventAlarmSettings.load(ctx).snoozeMinutes * 60_000L
+        val all = snoozes(ctx, now) + due.map { EventAlarmPlan.Item(at, it) }
+        prefs(ctx).edit().putStringSet(PREF_SNOOZED, all.map { "${it.at}|${it.due.encoded}" }.toSet()).commit()
+        EventAlarmService.stop(ctx)
+        arm(ctx)
+    }
+
     /** Main thread. Re-reads the settings, chores and routines, and arms whatever is next. */
     fun arm(ctx: Context) {
         val now = System.currentTimeMillis()
-        val next = if (!isEnabled(ctx)) null else EventAlarmPlan.next(
-            EventAlarmSources(ctx, EventAlarmSettings.load(ctx), now).items(events ?: return),
-            prefs(ctx).getLong(PREF_LAST, 0), now)
+        val next = if (!isEnabled(ctx)) null else {
+            val items = EventAlarmSources(ctx, EventAlarmSettings.load(ctx), now).items(events ?: return)
+            EventAlarmPlan.next(items + EventAlarmPlan.snoozed(snoozes(ctx, now), items),
+                prefs(ctx).getLong(PREF_LAST, 0), now)
+        }
         armed = next
         val am = ctx.getSystemService(AlarmManager::class.java)
         val ring = PendingIntent.getForegroundService(ctx, 1,

@@ -14,14 +14,17 @@ class EventAlarmPlanTest {
     private fun ev(start: Long, title: String = "e", allDay: Boolean = false, feed: String = "feed") =
         EventInstance(start, start + 30 * min, allDay, title, null, feed, 0)
 
-    private fun event(title: String) = EventAlarmPlan.Due(EventAlarmPlan.Kind.CALENDAR, title)
+    private fun event(title: String, from: Long) = EventAlarmPlan.Due(EventAlarmPlan.Kind.CALENDAR, title, from)
+
+    private fun items(events: List<EventInstance>, off: Set<String> = emptySet(), leads: Set<Int> = setOf(0)) =
+        EventAlarmPlan.events(events, off, leads) { "@$it" }
 
     private fun next(events: List<EventInstance>, lastRung: Long, now: Long) =
-        EventAlarmPlan.next(EventAlarmPlan.events(events, emptySet()), lastRung, now)
+        EventAlarmPlan.next(items(events), lastRung, now)
 
     @Test fun `picks the earliest upcoming start`() {
         val r = next(listOf(ev(now + 9 * min, "b"), ev(now + 5 * min, "a")), 0, now)
-        assertEquals(EventAlarmPlan.Ring(now + 5 * min, listOf(event("a"))), r)
+        assertEquals(EventAlarmPlan.Ring(now + 5 * min, listOf(event("a", now + 5 * min))), r)
     }
 
     @Test fun `all-day events never ring`() =
@@ -47,12 +50,12 @@ class EventAlarmPlanTest {
         assertEquals(now + min, next(listOf(ev(now + min)), now + 60 * min, now)!!.at)
 
     @Test fun `a calendar switched off stays quiet`() {
-        val items = EventAlarmPlan.events(listOf(ev(now, "a", feed = "Work"), ev(now, "b", feed = "Family")), setOf("Work"))
+        val items = items(listOf(ev(now, "a", feed = "Work"), ev(now, "b", feed = "Family")), setOf("Work"))
         assertEquals(listOf("b"), items.map { it.due.title })
     }
 
     @Test fun `a title with colons survives the trip through an Intent`() {
-        val due = EventAlarmPlan.Due(EventAlarmPlan.Kind.CHORE, "Start: Bins: green · Ann")
+        val due = EventAlarmPlan.Due(EventAlarmPlan.Kind.CHORE, "Start: Bins: green · Ann", now)
         assertEquals(due, EventAlarmPlan.Due.decode(due.encoded))
     }
 
@@ -70,5 +73,38 @@ class EventAlarmPlanTest {
         assertEquals(listOf(27, 28, 29), days.take(3).map { it.get(Calendar.DAY_OF_MONTH) })
         assertTrue(days.all { it.get(Calendar.HOUR_OF_DAY) == 7 && it.get(Calendar.MINUTE) == 30 })
         assertEquals(23 * 60 * min, days[1].timeInMillis - days[0].timeInMillis)
+    }
+
+    @Test fun `rings before and at the start, and early rings name the time`() {
+        val at = now + 60 * min
+        val all = items(listOf(ev(at, "Dentist")), leads = setOf(0, 10)).sortedBy { it.at }
+        assertEquals(listOf(at - 10 * min, at), all.map { it.at })
+        assertEquals(listOf("@$at  Dentist", "Dentist"), all.map { it.due.title })
+        assertEquals(emptyList<EventAlarmPlan.Item>(), items(listOf(ev(at)), leads = emptySet()))
+    }
+
+    private fun chore(names: String) = EventAlarmPlan.Item(now, EventAlarmPlan.Due(
+        EventAlarmPlan.Kind.CHORE, "Start: Tidy$names", now))
+
+    @Test fun `a snooze comes back later with whoever is still not done`() {
+        val z = listOf(EventAlarmPlan.Item(now + 5 * min, chore(" · Ann, Bo").due))
+        val back = EventAlarmPlan.snoozed(z, listOf(chore(" · Bo")))
+        assertEquals(listOf(EventAlarmPlan.Item(now + 5 * min, chore(" · Bo").due)), back)
+        assertEquals(now + 5 * min, EventAlarmPlan.next(back + chore(" · Bo"), now, now + min)!!.at)
+    }
+
+    @Test fun `a snoozed item ticked off, moved or deleted stays quiet`() {
+        val z = listOf(EventAlarmPlan.Item(now + 5 * min, chore(" · Ann").due))
+        assertEquals(emptyList<EventAlarmPlan.Item>(), EventAlarmPlan.snoozed(z, emptyList()))
+        val dentist = items(listOf(ev(now, "Dentist")))
+        val moved = items(listOf(ev(now + 60 * min, "Dentist")))
+        assertEquals(emptyList<EventAlarmPlan.Item>(), EventAlarmPlan.snoozed(dentist, moved))
+    }
+
+    @Test fun `snoozing twice still finds the original`() {
+        val live = items(listOf(ev(now, "Dentist")))
+        val once = EventAlarmPlan.snoozed(listOf(EventAlarmPlan.Item(now + 5 * min, live[0].due)), live)
+        val twice = EventAlarmPlan.snoozed(listOf(EventAlarmPlan.Item(now + 10 * min, once[0].due)), live)
+        assertEquals(now + 10 * min, twice.single().at)
     }
 }

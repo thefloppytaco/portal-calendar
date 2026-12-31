@@ -311,6 +311,7 @@ class ConfigServer(
             when (o.optString("action")) {
                 "test" -> EventAlarmService.test(ctx)
                 "stop" -> EventAlarmService.stop(ctx)
+                "snooze" -> App.instance.onMain { EventAlarm.snooze(ctx) }
                 "permission" -> EventAlarm.openPermission(ctx)
             }
             json(EventAlarm.statusJson(ctx))

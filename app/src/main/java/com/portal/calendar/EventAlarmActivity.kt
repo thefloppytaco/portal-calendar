@@ -17,7 +17,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import java.util.Date
 
-/** Full-screen list of what is due, grouped by kind, with one big Stop button for all of it. */
+/** Full-screen list of what is due, grouped by kind, with one Stop and one Snooze button for all of it. */
 class EventAlarmActivity : Activity() {
 
     private lateinit var list: LinearLayout
@@ -56,7 +56,7 @@ class EventAlarmActivity : Activity() {
         super.onDestroy()
     }
 
-    /** Only Stop ends the alarm. */
+    /** Only Stop or Snooze ends the alarm. */
     override fun onBackPressed() {}
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -80,6 +80,18 @@ class EventAlarmActivity : Activity() {
         }
     }
 
+    private fun button(label: String, solid: Boolean, onTap: () -> Unit) = Button(this).apply {
+        text = label
+        isAllCaps = false
+        textSize = if (solid) 32f else 26f
+        setTextColor(if (solid) Palette.ACCENT else Color.WHITE)
+        background = GradientDrawable().apply {
+            if (solid) setColor(Color.WHITE) else setStroke(dp(3), Color.WHITE)
+            cornerRadius = dp(48).toFloat()
+        }
+        setOnClickListener { onTap() }
+    }
+
     private fun buildUi(): View {
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -100,18 +112,13 @@ class EventAlarmActivity : Activity() {
             addView(list)
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
             .apply { setMargins(0, dp(8), 0, dp(24)) })
-        val stop = Button(this).apply {
-            text = "Stop"
-            isAllCaps = false
-            textSize = 32f
-            setTextColor(Palette.ACCENT)
-            background = GradientDrawable().apply {
-                setColor(Color.WHITE)
-                cornerRadius = dp(48).toFloat()
-            }
-            setOnClickListener { EventAlarmService.stop(this@EventAlarmActivity) }
-        }
-        col.addView(stop, LinearLayout.LayoutParams(dp(320), dp(96)))
+        val stop = button("Stop", solid = true) { EventAlarmService.stop(this) }
+        val minutes = EventAlarmSettings.load(this).snoozeMinutes
+        val snooze = button("Snooze $minutes min", solid = false) { EventAlarm.snooze(this) }
+        val row = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        for (b in listOf(snooze, stop)) row.addView(b,
+            LinearLayout.LayoutParams(dp(320), dp(96)).apply { setMargins(dp(12), 0, dp(12), 0) })
+        col.addView(row)
         stop.requestFocus() // OK on a remote stops it (Portal TV)
         return col
     }

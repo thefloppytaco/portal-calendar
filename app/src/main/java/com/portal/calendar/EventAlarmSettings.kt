@@ -12,6 +12,9 @@ import org.json.JSONObject
 class EventAlarmSettings private constructor(private val o: JSONObject) {
     /** Minutes before the alarm stops by itself; 0 = never. */
     val maxMinutes get() = o.optInt("maxMinutes", 0)
+    /** Minutes before an event to ring; 0 = when it starts. */
+    val leads get() = o.optJSONArray("leads")?.let { a -> (0 until a.length()).map { a.getInt(it) }.toSet() } ?: setOf(0)
+    val snoozeMinutes get() = o.optInt("snoozeMinutes", 5)
     val chores get() = o.optBoolean("chores")
     val routines get() = o.optBoolean("routines")
     val offCalendars get() = o.optJSONArray("offCalendars")?.strings().orEmpty()
@@ -31,6 +34,7 @@ class EventAlarmSettings private constructor(private val o: JSONObject) {
         val calendars = ConfigStore(ctx).feeds().filter { it.kind != "inbox" }.map { it.name }.distinct()
         val out = JSONObject()
             .put("maxMinutes", maxMinutes)
+            .put("leads", JSONArray(leads)).put("snoozeMinutes", snoozeMinutes)
             .put("chores", chores).put("choresTab", choresTab(ctx))
             .put("routines", routines).put("routinesTab", routinesTab(ctx))
             .put("calendars", JSONArray(calendars.map { choice(it, it, offCalendars) }))
@@ -58,6 +62,10 @@ class EventAlarmSettings private constructor(private val o: JSONObject) {
             val o = load(ctx).o
             for (k in change.keys()) when (k) {
                 "maxMinutes" -> o.put(k, change.getInt(k).coerceIn(0, 240))
+                "snoozeMinutes" -> o.put(k, change.getInt(k).coerceIn(1, 60))
+                "leads" -> change.getJSONArray(k).let { a ->
+                    o.put(k, JSONArray((0 until a.length()).map { a.getInt(it).coerceIn(0, 24 * 60) }.distinct()))
+                }
                 "chores", "routines" -> o.put(k, change.getBoolean(k))
                 "offCalendars", "offMembers" -> o.put(k, change.getJSONArray(k))
                 in DEFAULT_TIMES -> o.put(k, EventAlarmPlan.checkTime(change.getString(k)))

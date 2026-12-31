@@ -47,8 +47,8 @@ other in step over Wi-Fi — no account, no cloud.
   with your own OAuth client), so changes sync to everyone's phones natively. (Remove
   shows only for events on a connected account; a deleted event stays hidden on the
   board even while a slow secret-iCal feed catches up.)
-- **Event alarm (optional)** — sounds when a timed event starts and keeps going until
-  someone taps **Stop**, on the Portal or the setup page, or a time limit you choose. It
+- **Event alarm (optional)** — sounds when a timed event starts, or up to a day before
+  (pick as many times as you like), and keeps going until someone taps **Snooze** or **Stop**, on the Portal or the setup page, or a time limit you choose. It
   works with the board closed too. All-day events stay quiet. Pick which calendars ring,
   and optionally **chores** (times per chore) and **routines** (times for morning,
   afternoon and evening), for the family members you choose. Those can ring when it's time

@@ -135,7 +135,7 @@ class EventAlarmService : Service() {
             ctx.startForegroundService(Intent(ctx, EventAlarmService::class.java)
                 .putExtra(EXTRA_TEST, true)
                 .putExtra(EventAlarm.EXTRA_DUE,
-                    arrayOf(EventAlarmPlan.Due(EventAlarmPlan.Kind.TEST, "Test alarm").encoded)))
+                    arrayOf(EventAlarmPlan.Due(EventAlarmPlan.Kind.TEST, "Test alarm", 0).encoded)))
         }
 
         fun stop(ctx: Context) {

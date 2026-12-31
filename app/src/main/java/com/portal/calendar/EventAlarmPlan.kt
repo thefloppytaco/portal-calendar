@@ -16,12 +16,18 @@ object EventAlarmPlan {
         TEST(""), CALENDAR("📅 Calendar"), CHORE("⭐ Chores"), ROUTINE("✅ Routines")
     }
 
-    /** One line on the alarm screen. [encoded] is how it travels in an Intent. */
-    data class Due(val kind: Kind, val title: String) {
-        val encoded get() = "${kind.name}:$title"
+    /**
+     * One line on the alarm screen. [from] is when it was first due, which a snooze doesn't
+     * change. [encoded] is how it travels in an Intent.
+     */
+    data class Due(val kind: Kind, val title: String, val from: Long) {
+        val encoded get() = "${kind.name}:$from:$title"
 
         companion object {
-            fun decode(s: String) = Due(Kind.valueOf(s.substringBefore(':')), s.substringAfter(':'))
+            fun decode(s: String): Due {
+                val (kind, from, title) = s.split(":", limit = 3)
+                return Due(Kind.valueOf(kind), title, from.toLong())
+            }
         }
     }
 
@@ -41,9 +47,36 @@ object EventAlarmPlan {
         return Ring(at, due.filter { it.at == at }.map { it.due }.distinct())
     }
 
-    /** Timed events on calendars not in [offCalendars]. All-day events never ring. */
-    fun events(events: List<EventInstance>, offCalendars: Set<String>): List<Item> =
-        events.filter { !it.allDay && it.feedName !in offCalendars }.map { Item(it.start, Due(Kind.CALENDAR, it.title)) }
+    /**
+     * Timed events on calendars not in [offCalendars], once for each of [leads] (minutes
+     * before the start; 0 = at the start). All-day events never ring. Early rings name the
+     * start time, worded by [clock], which stays true however long they are snoozed.
+     */
+    fun events(events: List<EventInstance>, offCalendars: Set<String>, leads: Set<Int>,
+               clock: (Long) -> String): List<Item> =
+        events.filter { !it.allDay && it.feedName !in offCalendars }.flatMap { ev ->
+            leads.map { lead ->
+                val at = ev.start - lead * 60_000L
+                Item(at, Due(Kind.CALENDAR, if (lead == 0) ev.title else "${clock(ev.start)}  ${ev.title}", at))
+            }
+        }
+
+    /**
+     * Snoozed rings that still matter, found again in [items] so that something ticked off,
+     * moved or deleted since stays quiet, and a shorter list of names is the one shown.
+     */
+    fun snoozed(snoozes: List<Item>, items: List<Item>): List<Item> = snoozes.mapNotNull { z ->
+        if (z.due.kind == Kind.TEST) return@mapNotNull z
+        items.firstOrNull { it.due.from == z.due.from && it.due.kind == z.due.kind && what(it) == what(z) }
+            ?.let { Item(z.at, it.due) }
+    }
+
+    /** The title without the names after it, which change as each person finishes. */
+    private fun what(i: Item) =
+        if (i.due.kind == Kind.CALENDAR) i.due.title else i.due.title.substringBeforeLast(NAMES)
+
+    /** Goes between what is due and whose it is. */
+    const val NAMES = " · "
 
     /** "HH:mm" as minutes after midnight, or null if it isn't a time. */
     fun minutes(hhmm: String): Int? {
