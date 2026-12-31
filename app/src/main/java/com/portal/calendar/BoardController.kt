@@ -85,6 +85,7 @@ class BoardController(private val baseCtx: Context) {
     private lateinit var statusText: TextView
     private lateinit var todayList: LinearLayout
     private lateinit var legendList: LinearLayout
+    private lateinit var birthdayText: TextView
     private lateinit var monthLabel: TextView
     private lateinit var dayNameViews: List<TextView>
     private lateinit var dayNumViews: List<TextView>
@@ -1512,6 +1513,11 @@ class BoardController(private val baseCtx: Context) {
         side.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(6) })
 
         legendList = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        birthdayText = TextView(ctx).apply {
+            textSize = 15f
+            setTextColor(INK)
+        }
+        side.addView(birthdayText, lpMatchWrap(top = dp(8)))
         side.addView(legendList, lpMatchWrap(top = dp(8)))
 
         statusText = TextView(ctx).apply {
@@ -2958,6 +2964,10 @@ class BoardController(private val baseCtx: Context) {
         today.set(Calendar.SECOND, 0); today.set(Calendar.MILLISECOND, 0)
         val dayStart = today.timeInMillis
         val dayEnd = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, 1) }.timeInMillis
+
+        val birthday = Birthdays.soon(ctx)
+        birthdayText.text = birthday
+        birthdayText.visibility = if (birthday == null) View.GONE else View.VISIBLE
 
         todayList.removeAllViews()
         val todays = eventsInRange(dayStart, dayEnd)
