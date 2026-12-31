@@ -68,6 +68,18 @@ class ConfigServer(
             Members.save(ctx, readBody(s))
             json(Members.publicJson(ctx))
         }
+        s.uri == "/api/aisles" && s.method == Method.GET ->
+            json(Aisles.json(ctx))
+        s.uri == "/api/aisles" && s.method == Method.POST ->
+            json(Aisles.mutate(ctx, org.json.JSONObject(readBody(s))))
+        s.uri == "/api/aisles/map" && s.method == Method.GET -> Aisles.map(ctx, s.parameters["shop"]?.firstOrNull().orEmpty())?.let {
+            newFixedLengthResponse(Response.Status.OK, "image/jpeg", it.inputStream(), it.length())
+                .apply { addHeader("Cache-Control", "no-store") }
+        } ?: throw IllegalArgumentException("no store map yet")
+        s.uri == "/api/aisles/map" && s.method == Method.POST ->
+            org.json.JSONObject(readBody(s)).let { json(Aisles.setMap(ctx, it.getString("shopId"), it.optString("image"))) }
+        s.uri == "/api/aisles/read" && s.method == Method.POST ->
+            json(Aisles.readMap(ctx, org.json.JSONObject(readBody(s)).getString("shopId")))
         s.uri == "/api/lists" && s.method == Method.GET ->
             json(FamilyLists.json(ctx))
         s.uri == "/api/lists" && s.method == Method.POST ->

@@ -196,6 +196,32 @@
     <div id="listsMsg" class="msgline"></div>
   </div>
 
+  <div class="card" data-tab="lists">
+    <strong>Your shops</strong>
+    <div style="font-size:13px;color:#737983;margin:6px 0 10px;">Put each shop's aisles in the order you walk them, then choose the shop on a list to sort it.</div>
+    <div class="row2">
+      <select id="shopPick" aria-label="Shop" style="margin:0;flex:1;min-width:0;" onchange="shopId = this.value; applyShops(shops)"></select>
+      <button class="ghost" style="flex:none;" onclick="addShop()">+ Shop</button>
+    </div>
+    <label for="shopName">Shop name</label>
+    <input type="text" id="shopName" autocomplete="off" maxlength="40">
+    <img id="mapImg" alt="Store map" style="display:none;width:100%;border-radius:12px;margin-bottom:8px;" onclick="window.open(this.src)">
+    <label for="mapFile">Store map or aisle signs (photo)</label>
+    <input type="file" id="mapFile" accept="image/*" style="font-size:13px;" onchange="uploadMap(this)">
+    <div class="btnrow" id="mapBtns" style="display:none;margin-bottom:10px;">
+      <button class="ghost" id="mapRead" onclick="readMap()">✨ Read the aisles from it</button>
+      <button class="ghost" onclick="setMap('')">Remove photo</button>
+    </div>
+    <div id="aisleBox"></div>
+    <div class="btnrow" style="margin-top:10px;">
+      <button class="ghost" onclick="aisles.push({name:'', words:[]}); renderAisles()">+ Add aisle</button>
+      <button class="ghost" onclick="if (confirm('Go back to the standard aisles? Your changes to them will be lost.')) aisleAct({action:'reset', shopId}, 'Standard aisles restored')">Reset</button>
+      <button onclick="aisleAct({action:'save', shopId, name: document.getElementById('shopName').value, aisles, base: savedAisles}, 'Saved ✓')">Save shop</button>
+    </div>
+    <button class="ghost" id="shopDelete" style="width:100%;margin-top:10px;" onclick="removeShop()">Remove this shop</button>
+    <div id="aisleMsg" class="msgline"></div>
+  </div>
+
   <div class="card" data-tab="meals" id="aiMealCard" style="display:none;">
     <strong>✨ Plan a meal</strong>
     <div style="font-size:13px;color:#737983;margin:6px 0 8px;">Name a dish — AI writes the recipe, puts it on the calendar, and makes a dedicated shopping list for it (named after the recipe) so everyone can check off what's already in the pantry.</div>
@@ -1180,7 +1206,7 @@ function showTab(name){
   }
   document.querySelectorAll('[data-tabbtn]').forEach(b =>
     b.className = b.dataset.tabbtn === name ? '' : 'ghost');
-  if (name === 'lists') loadListsP();
+  if (name === 'lists') aisleAct(); // and then the lists
   if (name === 'family') loadMembers();
   if (name === 'chores') loadChores();
   if (name === 'routines') loadRoutines();
@@ -1198,6 +1224,9 @@ function renderListsP(){
   }
   box.innerHTML = pageLists.map(l => {
     const items = l.items.slice().sort((a,b)=>(a.done?1:0)-(b.done?1:0));
+    let aisle = '';
+    const heading = it => !l.shopId || it.done || it.aisle === aisle ? ''
+      : `<div style="font-size:13px;font-weight:600;color:#d8432f;margin-top:12px;">${esc(aisle = it.aisle)}</div>`;
     const gBtn = !writers.google || !writers.google.connected ? ''
       : l.gtasksId
         ? `<button class="ghost" style="padding:6px 10px;font-size:13px;" onclick="gtasksAct('unlink','${esc(l.id)}')">⇄ Synced</button>`
@@ -1209,10 +1238,15 @@ function renderListsP(){
         <button class="ghost" style="padding:6px 10px;font-size:13px;" onclick="listAct({action:'clearDone',listId:'${esc(l.id)}'})">Clear done</button>
         <button class="del" onclick="listAct({action:'deleteList',listId:'${esc(l.id)}'})">✕</button>
       </div>
-      ${items.map(it => `
+      ${l.items.length ? `<label style="display:flex;align-items:center;gap:8px;font-size:14px;margin:8px 0 0;">Sort by aisle
+        <select style="margin:0;padding:8px;flex:1;min-width:0;" onchange="listAct({action:'followShop',listId:'${esc(l.id)}',shopId:this.value})">
+          <option value="">Off</option>${shops.map(s => `<option value="${esc(s.id)}" ${s.id === l.shopId ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>` : ''}
+      ${items.map(it => `${heading(it)}
         <div class="cal-row" style="cursor:pointer;" onclick="listAct({action:'toggleItem',listId:'${esc(l.id)}',itemId:'${esc(it.id)}'})">
           <div class="dot" style="background:${it.done ? '#f0584c' : 'transparent'};border:2px solid ${it.done ? '#f0584c' : '#c9c4b8'};"></div>
           <div class="grow" style="${it.done ? 'color:#a3a8b0;text-decoration:line-through;' : ''}">${esc(it.text)}</div>
+          ${l.shopId && !it.done ? `<select aria-label="Aisle for ${esc(it.text)}" style="flex:none;width:44px;margin:0;padding:8px 4px;" onclick="event.stopPropagation()"
+                  data-text="${esc(it.text)}" data-shop="${esc(l.shopId)}" onfocus="fillAisles(this)" onchange="moveItem(this)"><option>⇅</option></select>` : ''}
           <button class="del" onclick="event.stopPropagation();listAct({action:'deleteItem',listId:'${esc(l.id)}',itemId:'${esc(it.id)}'})">✕</button>
         </div>`).join('')}
       <div class="row2" style="margin:8px 0 0;">
@@ -1222,6 +1256,119 @@ function renderListsP(){
       </div>
     </div>`;
   }).join('');
+}
+
+// ----- shops and their aisles -----
+let shops = [], shopId = '', aisles = [], savedAisles = []; // aisles is being edited, savedAisles is what it started from
+function applyShops(list){
+  shops = list;
+  const st = shops.find(s => s.id === shopId) || shops[0];
+  shopId = st.id;
+  savedAisles = st.aisles;
+  aisles = savedAisles.map(a => ({...a}));
+  document.getElementById('shopPick').innerHTML = shops.map(s => `<option value="${esc(s.id)}" ${s.id === shopId ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+  document.getElementById('shopName').value = st.name;
+  document.getElementById('shopDelete').style.display = shops.length > 1 ? '' : 'none';
+  applyMap(st);
+  renderAisles();
+}
+function applyMap(st){
+  const img = document.getElementById('mapImg');
+  img.style.display = st.hasMap ? 'block' : 'none';
+  if (st.hasMap) img.src = `/api/aisles/map?shop=${st.id}&t=${Date.now()}`; else img.removeAttribute('src');
+  document.getElementById('mapBtns').style.display = st.hasMap ? 'flex' : 'none';
+  document.getElementById('mapRead').style.display = aiState && aiState.enabled && aiState.hasKey ? '' : 'none';
+}
+async function addShop(){
+  const name = prompt('What is the shop called?');
+  if (!name || !name.trim()) return;
+  const before = shops.map(s => s.id);
+  await aisleAct({action:'addShop', name: name.trim()}, 'Shop added. Now put its aisles in order.');
+  const added = shops.find(s => !before.includes(s.id));
+  if (added) { shopId = added.id; applyShops(shops); }
+}
+function removeShop(){
+  const s = shops.find(s => s.id === shopId);
+  if (confirm(`Remove ${s.name} and its aisles? Your lists are kept.`)) aisleAct({action:'deleteShop', shopId}, 'Removed');
+}
+async function shopCall(path, body){
+  const r = await fetch(path, body && {method:'POST', body: JSON.stringify(body)});
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || 'failed');
+  return data;
+}
+async function aisleAct(action, done){
+  try {
+    applyShops((await shopCall('/api/aisles', action)).shops);
+    if (action) show('aisleMsg', done || '', true);
+    loadListsP(); // its shop menus come from here
+  } catch(e){ show('aisleMsg', e.message, false); }
+}
+function renderAisles(){
+  document.getElementById('aisleBox').innerHTML = aisles.map((a, i) => `
+    <div style="padding:8px 0;border-bottom:1px solid #eee9df;">
+      <div style="display:flex;align-items:center;gap:6px;">
+        <input type="text" aria-label="Aisle ${i + 1} name" placeholder="e.g. 4 · Drinks" value="${esc(a.name)}" maxlength="60" style="margin:0;flex:1;min-width:0;" oninput="aisles[${i}].name = this.value">
+        <button class="ghost" style="flex:none;padding:10px 12px;" aria-label="Move up" ${i ? '' : 'disabled'} onclick="moveAisle(${i}, -1)">↑</button>
+        <button class="ghost" style="flex:none;padding:10px 12px;" aria-label="Move down" ${i < aisles.length - 1 ? '' : 'disabled'} onclick="moveAisle(${i}, 1)">↓</button>
+        <button class="del" aria-label="Remove aisle" onclick="aisles.splice(${i}, 1); renderAisles()">✕</button>
+      </div>
+      <details style="margin-top:4px;font-size:13px;color:#737983;"><summary>What's here</summary>
+        <textarea aria-label="What's in aisle ${i + 1}" style="margin:6px 0 0;font-size:14px;" placeholder="milk, cheese, eggs"
+          oninput="aisles[${i}].words = this.value.split(',')">${esc(a.words.join(', '))}</textarea></details>
+    </div>`).join('');
+}
+function moveAisle(i, by){
+  aisles.splice(i + by, 0, aisles.splice(i, 1)[0]);
+  renderAisles();
+}
+function fillAisles(sel){
+  if (sel.options.length > 1) return;
+  // The saved aisles, as the ones being edited below may not exist yet.
+  shops.find(s => s.id === sel.dataset.shop)?.aisles.forEach(a => sel.add(new Option(a.name)));
+}
+async function moveItem(sel){
+  // Moving reloads the shop below, which would drop anything not saved yet.
+  if (JSON.stringify(aisles) !== JSON.stringify(savedAisles) || document.getElementById('shopName').value !== shops.find(s => s.id === shopId).name) {
+    sel.selectedIndex = 0;
+    return show('listsMsg', 'Save your changes to the shop below first', false);
+  }
+  try {
+    await shopCall('/api/aisles', {action:'move', shopId: sel.dataset.shop, text: sel.dataset.text, aisle: sel.value});
+    show('listsMsg', `${sel.dataset.text} will always go in ${sel.value}`, true);
+    aisleAct();
+  } catch(e){ show('listsMsg', e.message, false); }
+}
+async function setMap(image){
+  try { shops = (await shopCall('/api/aisles/map', {shopId, image})).shops; applyMap(shops.find(s => s.id === shopId)); show('aisleMsg', image ? 'Photo saved' : '', true); }
+  catch(e){ show('aisleMsg', e.message, false); }
+}
+function uploadMap(input){
+  const file = input.files[0];
+  if (!file) return;
+  const img = new Image();
+  img.onload = () => { // phone photos are huge; this is plenty to read signs from
+    const k = Math.min(1, 2000 / Math.max(img.width, img.height));
+    const c = Object.assign(document.createElement('canvas'), {width: Math.round(img.width * k), height: Math.round(img.height * k)});
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(img.src);
+    input.value = '';
+    setMap(c.toDataURL('image/jpeg', 0.85).split(',')[1]);
+  };
+  img.onerror = () => show('aisleMsg', "This phone can't open that file, so try a photo or screenshot", false);
+  img.src = URL.createObjectURL(file);
+}
+async function readMap(){
+  const id = shopId;
+  show('aisleMsg', '✨ Reading the map…', true);
+  try {
+    const read = (await shopCall('/api/aisles/read', {shopId})).aisles;
+    if (id !== shopId) return show('aisleMsg', '', true); // another shop was picked meanwhile
+    aisles = read; renderAisles();
+    show('aisleMsg', 'Check the aisles above, then tap Save shop', true);
+  } catch(e){ show('aisleMsg', e.message, false); }
 }
 
 async function loadListsP(){
