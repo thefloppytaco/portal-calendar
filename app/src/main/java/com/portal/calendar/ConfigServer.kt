@@ -121,6 +121,20 @@ class ConfigServer(
             onConfigChanged() // puts it on the calendar
             json(out)
         }
+        s.uri == "/api/aisles" && s.method == Method.GET ->
+            json(Aisles.json(ctx))
+        s.uri == "/api/aisles" && s.method == Method.POST ->
+            json(Aisles.mutate(ctx, org.json.JSONObject(readBody(s))))
+        s.uri == "/api/aisles/map" && s.method == Method.GET -> Aisles.map(ctx)?.let {
+            newFixedLengthResponse(Response.Status.OK, "image/jpeg", it.inputStream(), it.length())
+                .apply { addHeader("Cache-Control", "no-store") }
+        } ?: throw IllegalArgumentException("no store map yet")
+        s.uri == "/api/aisles/map" && s.method == Method.POST ->
+            json(Aisles.setMap(ctx, org.json.JSONObject(readBody(s)).optString("image")))
+        s.uri == "/api/aisles/read" && s.method == Method.POST -> {
+            readBody(s)
+            json(Aisles.readMap(ctx))
+        }
         s.uri == "/api/lists" && s.method == Method.GET ->
             json(FamilyLists.json(ctx))
         s.uri == "/api/lists" && s.method == Method.POST ->
