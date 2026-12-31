@@ -40,7 +40,7 @@ object DriveFiles {
                 "has not been used" in why || "is disabled" in why ->
                     "turn on the Google Drive API in your Google Cloud project, wait a minute, then try again"
                 r.code == 401 || "insufficient" in why.lowercase() ->
-                    "Google Drive access is missing — allow it again in Settings → Cloud backup"
+                    "Google Drive access is missing — allow it again in More → Backup"
                 else -> "Google Drive said no: ${why.ifEmpty { "HTTP ${r.code}" }}"
             })
         }

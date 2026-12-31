@@ -115,6 +115,7 @@ model picker is populated from it, and calls auto-fall-back if a model is retire
   on groceries"). Gemini transcribes and acts on your *own* key — a private,
   no-subscription alternative to Alexa. Tap-to-talk (the Portal has no wake-word for
   side-loaded apps), and it routes through the same confirm-able action pipeline.
+  The phone page has the same mic, using the phone's microphone, and asks before adding.
 - **Smart Import** — paste an email or photograph a school flyer; AI proposes events,
   list items and chores, and nothing is added until you confirm.
 - **✨ Plan a meal** — name a dish (board or page): AI writes the recipe, slots it
@@ -139,7 +140,7 @@ and no account — just your Wi-Fi.
 ### 🛡 Family-proofing
 - **Kid lock** — an optional 4-digit PIN gates adding, Settings, and deletions on
   the touchscreen, while chore and list check-offs stay kid-friendly.
-- **Paired phones (optional)** — turn it on in Settings and only phones that have
+- **Paired phones (optional)** — turn it on under More → Phones and locks and only phones that have
   scanned the code on the board can open the setup page. Remove a phone any time; a
   Portal that follows this one pairs with the same code.
 - **Idle screen, your call** — keep the calendar up as a true always-on display,
@@ -203,12 +204,16 @@ the look (theme, layout, idle screen, size) and — if you have more than one �
 your Portals together. Every step is skippable and everything's changeable later. Add
 the page to your phone's home screen and it opens like an app.
 
+On the phone, **Today**, **Calendar**, **Shopping** and **Kids** are one tap away, and you can
+choose those buttons per phone. Tap **+** and type "dentist Tuesday 3pm" or "milk, eggs", which
+works without AI. Everything else, including all settings and help, is under **More**.
+
 ## Connecting a CalDAV server
 
-Besides iCloud, the **Settings → Two-way sync → iCloud or CalDAV** card connects any
+Besides iCloud, the **More → Calendars → iCloud or CalDAV** card connects any
 CalDAV server. One account per Portal.
 
-1. In the setup page open **Settings → Two-way sync**.
+1. In the setup page open **More → Calendars**.
 2. **Server** — the server's CalDAV address (leave it blank for iCloud):
 
    | Server | Address |
@@ -292,6 +297,8 @@ bootloader. The design works within that:
 - **The setup page** is served from the Portal itself (NanoHTTPD on `:8090`) as an
   installable PWA. No cloud, no accounts; nothing leaves your LAN except the feed
   fetches and the APIs you explicitly connect.
+- **The secure address** is the same page over https on `:9090`, because browsers only allow
+  the microphone there. The Portal signs its own certificate, so each phone warns once.
 - **Multi-Portal sync** needs no server: the hub advertises itself over mDNS
   (`NsdManager`) and serves the shared family files through the same `:8090` HTTP
   endpoint; followers discover it, poll it, and write their edits back to it — so the
@@ -303,8 +310,8 @@ Calendar URLs, the iCloud / CalDAV password, Google OAuth tokens, and the
 optional Gemini key live only in the app's private storage on the Portal. Treat
 secret calendar links like passwords. By default anyone on
 your Wi-Fi can open the setup page, including the export code with those credentials;
-turn on **Paired phones** in Settings to limit it to phones you have paired. Pages are
-plain HTTP either way, so treat your home network accordingly. The
+turn on **Paired phones** (More → Phones and locks) to limit it to phones you have paired. Pages are
+plain HTTP unless you use the secure address below, so treat your home network accordingly. The
 optional usage-stats permission is used solely to detect the stock photo frame.
 
 ## License

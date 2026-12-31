@@ -11,8 +11,9 @@ import fi.iki.elonen.NanoHTTPD
 class ConfigServer(
     private val ctx: Context,
     private val store: ConfigStore,
+    port: Int = PORT,
     private val onConfigChanged: () -> Unit
-) : NanoHTTPD(PORT) {
+) : NanoHTTPD(port) {
 
     private class BodyTooLarge : Exception("request body too large")
 
@@ -81,6 +82,10 @@ class ConfigServer(
             val html = ctx.assets.open("config.html").bufferedReader().readText()
             newFixedLengthResponse(Response.Status.OK, "text/html", html)
         }
+        s.uri in PAGE_FILES -> newFixedLengthResponse(Response.Status.OK, PAGE_FILES[s.uri],
+            ctx.assets.open(s.uri.drop(1)).bufferedReader().readText()).apply { addHeader("Cache-Control", "no-cache") }
+        s.uri == "/api/secure" && s.method == Method.GET ->
+            json("{\"port\":${App.instance.securePort}}")
         s.uri == "/api/config" && s.method == Method.GET ->
             json(store.feedsJson())
         s.uri == "/api/config" && s.method == Method.POST -> {
@@ -181,6 +186,8 @@ class ConfigServer(
                 o.optString("image").takeIf { it.isNotEmpty() },
                 o.optString("mime").takeIf { it.isNotEmpty() }))
         }
+        s.uri == "/api/ai/voice" && s.method == Method.POST -> // only what was heard: nothing is added
+            json(Gemini.voiceCommand(ctx, org.json.JSONObject(readBody(s)).getString("audio")).toString())
         s.uri == "/api/ai/apply" && s.method == Method.POST ->
             json(Gemini.applyProposals(ctx, org.json.JSONObject(readBody(s))))
         s.uri == "/api/ai/recipe" && s.method == Method.POST ->
@@ -499,6 +506,9 @@ class ConfigServer(
     companion object {
         // portal-remote already owns 8080 on this device.
         const val PORT = 8090
+        private val PAGE_FILES = mapOf("/app.css" to "text/css",
+            "/app.js" to "text/javascript", "/quick.js" to "text/javascript")
+
         // Generous for base64 photos on /api/ai/import, tiny vs the heap.
         const val MAX_BODY = 16 * 1024 * 1024
     }

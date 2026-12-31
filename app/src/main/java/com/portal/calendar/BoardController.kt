@@ -382,9 +382,9 @@ class BoardController(private val baseCtx: Context) {
                 // failed (e.g. events need a connected calendar — common).
                 val reply = when {
                     failed > 0 && applied > 0 ->
-                        "Added $applied, but $failed couldn't be saved — events need a connected calendar (Settings → Two-way sync)."
+                        "Added $applied, but $failed couldn't be saved — events need a connected calendar (More → Calendars)."
                     failed > 0 ->
-                        "I heard you, but couldn't save that — events need a connected calendar (Settings → Two-way sync)."
+                        "I heard you, but couldn't save that — events need a connected calendar (More → Calendars)."
                     else -> res.optString("reply").ifEmpty {
                         if (applied > 0) "Done — added $applied." else "Okay."
                     }
@@ -2448,7 +2448,7 @@ class BoardController(private val baseCtx: Context) {
                         detailTitle.text = "Couldn't remove that"
                         detailBody.text = "“${ev.title}” isn't on a calendar connected here for " +
                             "two-way sync, so the Portal can't delete it. Connect that account under " +
-                            "Settings → Two-way sync, then try again."
+                            "More → Calendars, then try again."
                         detailDeleteBtn.visibility = View.GONE
                         detailEditBtn.visibility = View.GONE
                         detailOverlay.visibility = View.VISIBLE

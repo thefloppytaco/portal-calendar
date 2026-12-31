@@ -48,7 +48,7 @@ object Writers {
     fun addEvent(ctx: Context, title: String, start: Long, end: Long, allDay: Boolean,
                  repeat: IcsText.Repeat = IcsText.Repeat.NEVER) {
         val t = target(ctx)
-            ?: throw IllegalArgumentException("connect iCloud, CalDAV or Google first (Two-way sync card)")
+            ?: throw IllegalArgumentException("connect iCloud, CalDAV or Google first (More → Calendars)")
         when (t.kind) {
             "icloud" -> CalDav.addEventTo(ctx, t.id, title, start, end, allDay, repeat)
             "google" -> GoogleCal.addEvent(ctx, t.id, title, start, end, allDay, repeat)

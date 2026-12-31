@@ -2,10 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Family Calendar</title>
 <link rel="manifest" href="/manifest.json">
-<meta name="theme-color" content="#f0584c">
+<meta name="theme-color" content="#f4f1ea">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23F0584C'/%3E%3Crect x='16' y='28' width='68' height='56' rx='10' fill='white'/%3E%3Crect x='24' y='42' width='32' height='9' rx='4.5' fill='%232BB3A3'/%3E%3Crect x='24' y='56' width='44' height='9' rx='4.5' fill='%23F2A93B'/%3E%3Crect x='24' y='70' width='24' height='9' rx='4.5' fill='%234FA3E3'/%3E%3C/svg%3E">
@@ -102,6 +102,7 @@
   code { background: #efece4; border-radius: 5px; padding: 1px 6px; font-size: 13px; }
   a { color: #f0584c; }
 </style>
+<link rel="stylesheet" href="/app.css">
 </head>
 <body>
   <div id="wizard">
@@ -114,25 +115,14 @@
     <div class="wiz-nav" id="wizNav"></div>
   </div>
 
-  <h1>Family Calendar</h1>
-  <div class="sub">Your family hub, served straight from the Portal</div>
+  <main id="screen"></main>
 
-  <div id="tabbar" style="display:flex;gap:8px;margin-bottom:16px;">
-    <button data-tabbtn="calendar" onclick="showTab('calendar')" style="flex:1;">Calendar</button>
-    <button data-tabbtn="chores" class="ghost" onclick="showTab('chores')" style="flex:1;">Chores</button>
-    <button data-tabbtn="routines" class="ghost" onclick="showTab('routines')" style="flex:1;">Routines</button>
-    <button data-tabbtn="lists" class="ghost" onclick="showTab('lists')" style="flex:1;">Lists</button>
-    <button data-tabbtn="meals" class="ghost" onclick="showTab('meals')" style="flex:1;">Meals</button>
-    <button data-tabbtn="family" class="ghost" onclick="showTab('family')" style="flex:1;">Family</button>
-    <button data-tabbtn="settings" class="ghost" onclick="showTab('settings')" style="flex:1;">Settings</button>
-  </div>
-
-  <div class="card" data-tab="chores">
+  <div class="card" data-page="Chores" hidden>
     <strong>Stars this week</strong>
     <div id="starBox" style="margin-top:8px;"></div>
   </div>
 
-  <div class="card" data-tab="chores">
+  <div class="card" data-page="Chores" hidden>
     <strong>Chores</strong>
     <div id="choreBox" style="margin-top:8px;"></div>
     <div style="border-top:1px solid #efece4;margin-top:14px;padding-top:12px;">
@@ -165,7 +155,7 @@
     <div id="choreMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="chores">
+  <div class="card" data-page="Rewards" hidden>
     <strong>Rewards</strong>
     <div style="font-size:13px;color:#737983;margin:6px 0 10px;">Things to spend stars on. Tapping 🎁 next to a name on the board asks for one; the stars are held until you say yes or no. The weekly goal isn't affected.</div>
     <div id="rwRequests"></div>
@@ -179,7 +169,7 @@
     <div id="rwMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="routines">
+  <div class="card" data-page="Routines" hidden>
     <strong>Routines</strong>
     <div style="font-size:13px;color:#737983;margin:6px 0 10px;">Get-ready checklists for the kids — pack homework, lunch, brush teeth. They tick each one off on the board; everything resets the next morning. No stars, just a tidy list. Turn the board tab on under <strong>Settings → Board tabs</strong>.</div>
     <div id="routineBox" style="margin-top:8px;"></div>
@@ -215,16 +205,7 @@
     <div id="routineMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="lists">
-    <div id="pageLists"></div>
-    <div class="row2" style="margin-top:8px;">
-      <input type="text" id="newListName" placeholder="New list name" autocomplete="off" style="margin:0;">
-      <button onclick="addListP()" style="flex:none;">Add list</button>
-    </div>
-    <div id="listsMsg" class="msgline"></div>
-  </div>
-
-  <div class="card" data-tab="lists">
+  <div class="card" data-page="Shop" hidden>
     <strong>Your shops</strong>
     <div style="font-size:13px;color:#737983;margin:6px 0 10px;">Put each shop's aisles in the order you walk them, then choose the shop on a list to sort it.</div>
     <div class="row2">
@@ -250,7 +231,7 @@
     <div id="aisleMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="meals" id="aiMealCard" style="display:none;">
+  <div class="card" data-page="Meals" hidden id="aiMealCard" style="display:none;">
     <strong>✨ Plan a meal</strong>
     <div style="font-size:13px;color:#737983;margin:6px 0 8px;">Name a dish — AI writes the recipe, puts it on the calendar, and makes a dedicated shopping list for it (named after the recipe) so everyone can check off what's already in the pantry.</div>
     <input type="text" id="aiMealDish" placeholder="e.g. sheet-pan fajitas" autocomplete="off">
@@ -269,14 +250,14 @@
     <div id="aiMealMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="meals">
+  <div class="card" data-page="Meals" hidden>
     <strong>This week's meals</strong>
     <div style="font-size:13px;color:#737983;margin:6px 0 8px;">Type a meal and press Enter — start with a recipe's exact name to link it. The board's Meals tab shows the week.</div>
     <div id="mealPlan"></div>
     <div id="mealMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="meals">
+  <div class="card" data-page="Meals" hidden>
     <strong>Recipe box</strong>
     <div id="recipeBox" style="margin-top:8px;"></div>
     <div style="border-top:1px solid #efece4;margin-top:12px;padding-top:12px;">
@@ -292,7 +273,7 @@
     <div id="recipeMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="family">
+  <div class="card" data-page="People" hidden>
     <strong>Family members</strong>
     <div style="font-size:13px;color:#737983;margin:6px 0 10px;">Members power chores, stars and color coding across the board. Started from your calendar names — edit freely.</div>
     <div style="font-size:12px;color:#a3a8b0;margin-bottom:4px;">The optional PIN means only that person (or a parent with the kid-lock PIN) can check off their chores on the board.</div>
@@ -304,7 +285,7 @@
     <div id="memMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="family">
+  <div class="card" data-page="Birthdays" hidden>
     <strong>Birthdays</strong>
     <div style="font-size:13px;color:#737983;margin:6px 0 10px;">Shown on the calendar every year, with a countdown on the board for the last 30 days.</div>
     <div id="bdBox"></div>
@@ -323,10 +304,10 @@
     <div id="bdMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="calendar" id="eventCard">
+  <div class="card" data-page="Event" hidden id="eventCard">
     <strong id="evHeading">Add an event</strong>
     <div id="eventOff" style="color:#737983;font-size:14px;margin-top:8px;">
-      Connect iCloud, CalDAV or Google (Settings → Two-way sync) to add events from this page — they sync back to the family calendar on everyone's devices.
+      Connect iCloud, CalDAV or Google (More → Calendars) to add events from this page — they sync back to the family calendar on everyone's devices.
     </div>
     <div id="eventForm" style="display:none;">
       <label for="evTitle">What</label>
@@ -370,18 +351,12 @@
         <select id="evCal" onchange="pickTarget()"></select>
       </div>
       <button style="width:100%;" id="evSave" onclick="addEvent()">Add to calendar</button>
-      <button class="ghost" style="width:100%;margin-top:8px;display:none;" id="evCancel" onclick="editEvent(null)">Cancel</button>
+      <button class="ghost" style="width:100%;margin-top:8px;display:none;" id="evRemove" onclick="removeEvent()">Remove this event</button>
       <div id="evMsg" class="msgline"></div>
     </div>
   </div>
 
-  <div class="card" data-tab="calendar">
-    <strong>Coming up</strong>
-    <div id="upBox" style="margin-top:8px;"></div>
-    <div id="upMsg" class="msgline"></div>
-  </div>
-
-  <div class="card" data-tab="calendar">
+  <div class="card" data-page="Timers" hidden>
     <strong>Timers</strong>
     <div style="font-size:13px;color:#737983;margin:6px 0 10px;">Count down on the Portal and ring there. They work even with the event alarm turned off.</div>
     <div id="tmBox"></div>
@@ -393,7 +368,7 @@
     <div id="tmMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="calendar" id="aiImportCard" style="display:none;">
+  <div class="card" data-page="Event" hidden id="aiImportCard" style="display:none;">
     <strong>✨ Smart import</strong>
     <div style="font-size:13px;color:#737983;margin:6px 0 8px;">Paste an email or schedule, or snap a photo of a flyer — AI proposes events, list items and chores, and nothing is added until you confirm.</div>
     <textarea id="aiText" placeholder="Paste text here (optional if you attach a photo)"></textarea>
@@ -405,13 +380,13 @@
     <div id="aiImpMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="calendar">
+  <div class="card" data-page="Calendars" hidden>
     <div id="list"></div>
   </div>
 
-  <div class="card" data-tab="calendar">
+  <div class="card" data-page="Calendars" hidden>
     <strong>Add a calendar</strong>
-    <div style="font-size:13px;color:#737983;margin:6px 0 4px;">On Nextcloud, Radicale, Fastmail or another CalDAV server — or iCloud with an app-specific password? Connect the account under Settings → Two-way sync and pick its calendars there; no link needed.</div>
+    <div style="font-size:13px;color:#737983;margin:6px 0 4px;">On Nextcloud, Radicale, Fastmail or another CalDAV server — or iCloud with an app-specific password? Connect the account under Two-way sync on this page and pick its calendars there; no link needed.</div>
     <label for="name">Person / calendar name</label>
     <input type="text" id="name" placeholder="e.g. Moshe" autocomplete="off">
     <label for="url">Calendar link (Google secret address or Apple public link — how-to below)</label>
@@ -439,7 +414,7 @@
     </div>
   </div>
 
-  <div class="card" data-tab="settings">
+  <div class="card" data-page="Screen" hidden>
     <strong>Idle screen</strong>
     <div style="font-size:13px;color:#737983;margin:6px 0 10px;">What the Portal does when no one's touched the board for a while.</div>
     <label style="display:flex;align-items:flex-start;gap:10px;font-size:15px;color:#333a45;margin-bottom:10px;">
@@ -459,7 +434,7 @@
     <div id="ssNote" style="color:#8b949e;font-size:13px;margin-top:10px;"></div>
   </div>
 
-  <div class="card" data-tab="settings">
+  <div class="card" data-page="Portals" hidden>
     <strong>Sync across Portals</strong>
     <div style="font-size:13px;color:#737983;margin:6px 0 10px;">Keep chores, stars, lists, meals and family members in step across every Portal in the house — over your Wi-Fi, no account needed. Pick one Portal as the hub; set the others to follow it.</div>
     <label style="display:flex;align-items:flex-start;gap:10px;font-size:15px;color:#333a45;margin-bottom:10px;">
@@ -495,7 +470,7 @@
     <div id="syncMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="settings">
+  <div class="card" data-page="Alarms" hidden>
     <strong>Event alarm</strong>
     <label style="display:flex;align-items:center;gap:10px;margin-top:10px;font-size:15px;color:#333a45;">
       <input type="checkbox" id="alarmToggle" onchange="postAlarm({enabled: this.checked})" style="width:22px;height:22px;flex:none;">
@@ -544,7 +519,7 @@
     <div id="alarmMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="settings">
+  <div class="card" data-page="Screen" hidden>
     <strong>Chore celebrations</strong>
     <label class="switchrow" style="display:flex;align-items:center;gap:10px;margin-top:10px;font-size:15px;color:#333a45;">
       <input type="checkbox" id="fxToggle" onchange="toggleEffects()" style="width:22px;height:22px;flex:none;">
@@ -553,7 +528,7 @@
     <div style="color:#8b949e;font-size:13px;margin-top:8px;">An extra-big celebration plays when a kid reaches their weekly star goal.</div>
   </div>
 
-  <div class="card" data-tab="settings">
+  <div class="card" data-page="AI" hidden>
     <strong>AI features <span style="font-size:12px;color:#737983;">(Gemini, optional)</span></strong>
     <label style="display:flex;align-items:center;gap:10px;font-size:15px;margin-top:10px;">
       <input type="checkbox" id="aiToggle" onchange="aiSetEnabled()" style="width:22px;height:22px;flex:none;">
@@ -573,7 +548,7 @@
     <div id="aiMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="settings">
+  <div class="card" data-page="Tabs" hidden>
     <strong>Board tabs</strong>
     <div style="font-size:13px;color:#737983;margin:6px 0 10px;">Switch off what your family doesn't use — the tab disappears from the Portal.</div>
     <div id="featRow" style="display:flex;flex-direction:column;gap:10px;">
@@ -585,7 +560,7 @@
     <div id="featMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="settings">
+  <div class="card" data-page="Lock" hidden>
     <strong>Kid lock</strong>
     <div id="pinStatus" style="font-size:14px;color:#4d535e;margin:8px 0;"></div>
     <div class="row2">
@@ -598,7 +573,7 @@
     <div id="pinMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="settings">
+  <div class="card" data-page="Lock" hidden>
     <strong>Paired phones</strong>
     <label class="switchrow" style="display:flex;align-items:center;gap:10px;margin-top:10px;font-size:15px;color:#333a45;">
       <input type="checkbox" id="pairToggle" onchange="setPairing(this.checked)" style="width:22px;height:22px;flex:none;">
@@ -609,7 +584,7 @@
     <div id="pairMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="settings">
+  <div class="card" data-page="Screen" hidden>
     <strong>Weather</strong>
     <div id="wxStatus" style="font-size:14px;color:#4d535e;margin:8px 0;"></div>
     <div class="row2">
@@ -626,7 +601,7 @@
     <div id="wxMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="settings">
+  <div class="card" data-page="Screen" hidden>
     <strong>Display size <span id="scaleVal" style="color:#f0584c;"></span></strong>
     <input type="range" id="scaleSlider" min="70" max="160" step="5"
            style="width:100%;margin-top:12px;accent-color:#f0584c;">
@@ -636,7 +611,7 @@
     <div style="font-size:13px;color:#737983;margin-top:8px;">Watch the Portal while you drag — it zooms live, then sharpens when you let go. 100% suits the Portal+; the 10″ Portal usually looks best at 110–125%.</div>
   </div>
 
-  <div class="card" data-tab="settings">
+  <div class="card" data-page="Screen" hidden>
     <strong>Board layout</strong>
     <label for="weekStart" style="margin-top:10px;">Week starts on</label>
     <select id="weekStart" style="width:100%;" onchange="saveLayout()">
@@ -673,7 +648,7 @@
     <div id="layoutMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="settings">
+  <div class="card" data-page="Backup" hidden>
     <strong>Cloud backup</strong>
     <p style="font-size:13px;color:#737983;margin:6px 0 10px;">Saves everything on this Portal to your own Google Drive, encrypted with your password. The last 7 versions are kept. Calendar events aren't included: they already live in Google or iCloud.</p>
     <div id="bkStatus" style="font-size:14px;"></div>
@@ -722,7 +697,7 @@
     <button class="ghost" id="bkDownload" style="width:100%;margin-top:10px;" onclick="location.href='/api/backup/file'">Download an encrypted backup file</button>
   </div>
 
-  <div class="card" data-tab="settings">
+  <div class="card" data-page="Portals" hidden>
     <strong>Backup &amp; copy to another Portal</strong>
     <p style="font-size:13px;color:#737983;margin:6px 0 10px;">Export everything — calendars, members, chores, lists, meals, layout, <em>and</em> your connected accounts &amp; API key — as one code. Paste it into another Portal's setup page to clone this one. The code contains credentials, so treat it like a password.</p>
     <button class="ghost" style="width:100%;" onclick="exportConfig()">Export this Portal's config</button>
@@ -731,7 +706,7 @@
     <div id="cfgMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="settings">
+  <div class="card" data-page="Calendars" hidden>
     <strong>Two-way sync</strong>
     <p style="font-size:13px;color:#737983;margin:6px 0 10px;">Connect an account so events can be added from this page. Events are created in the real calendar, so they sync to everyone's devices. A CalDAV account can also feed its calendars straight to the board.</p>
 
@@ -787,13 +762,10 @@
     <div id="gMsg" class="msgline"></div>
   </div>
 
-  <div class="btnrow" data-tab="settings">
-    <button class="ghost" onclick="syncNow()">Sync the Portal now</button>
-    <button class="ghost" onclick="showWizard()">Run setup wizard</button>
-  </div>
-  <div id="msg" class="msgline"></div>
+  <button class="ghost" style="width:100%;margin-bottom:14px;" data-page="Calendars" hidden onclick="syncNow()">Sync the Portal now</button>
+  <button class="ghost" style="width:100%;margin-top:14px;" data-page="Help" hidden onclick="showWizard()">Run the setup guide again</button>
 
-  <div class="card" data-tab="calendar">
+  <div class="card" data-page="Calendars" hidden>
     <details>
       <summary>Google Calendar — get the secret address</summary>
       <p style="font-size:14px;color:#4d535e;margin:8px 0 6px;"><strong>Do it all on a computer</strong> — this page works there too, so the long link never has to touch your phone:</p>
@@ -948,7 +920,7 @@ function show(id, text, ok){
   el.textContent = text; el.className = 'msgline ' + (ok ? 'ok' : 'err');
   if (ok) setTimeout(()=>{ if(el.textContent===text) el.textContent=''; }, 6000);
 }
-function msg(text, ok){ show('msg', text, ok); }
+function msg(text){ toast(text); }
 
 // The Portal's current calendar list. Throws unless it really is a list (an error page or an
 // {"error":…} object must never become the model that save() posts back).
@@ -1134,7 +1106,7 @@ function applyAlarm(st){
   el('alarmMembers').innerHTML = boxes(s.members, 'who');
   el('alarmChores').checked = s.chores;
   el('alarmRoutines').checked = s.routines;
-  el('alarmChoresNote').textContent = s.choresTab ? 'Set the times under each chore in the Chores tab.' : 'The Chores tab is off, so these stay quiet.';
+  el('alarmChoresNote').textContent = s.choresTab ? 'Set the times under each chore on the Chores page.' : 'The Chores tab is off, so these stay quiet.';
   el('alarmRoutinesNote').textContent = s.routinesTab ? '' : 'The Routines tab is off, so these stay quiet.';
   el('alarmTimes').style.display = s.routines ? 'grid' : 'none';
   el('alarmTimes').innerHTML = '<span></span><span>Start</span><span>Done by</span>' +
@@ -1440,34 +1412,12 @@ function toggleAllDay(){
 let evEditing = null, upcoming = [];
 const pad2 = n => String(n).padStart(2, '0');
 
-async function loadUpcoming(){
-  try { renderUpcoming(await (await fetch('/api/events')).json()); }
-  catch(e){ show('upMsg', e.message, false); }
-}
-
-function renderUpcoming(list){
-  upcoming = list;
-  document.getElementById('upBox').innerHTML = list.map((e, i) => {
-    const d = new Date(e.start);
-    const when = d.toLocaleDateString([], {weekday:'short', day:'numeric', month:'short'}) +
-      (e.allDay ? '' : ', ' + d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}));
-    return `<div class="cal-row">
-      <div class="dot" style="background:${esc(e.color)};"></div>
-      <div class="grow"><div class="cal-name">${esc(e.title)}</div>
-        <div class="cal-url">${esc(when)} · ${esc(e.feed)}${e.recurring ? ' · repeats' : ''}</div></div>
-      ${e.canChange ? `<button class="ghost" style="flex:none;padding:8px 14px;" onclick="editEvent(${i})">Edit</button>
-      <button class="del" aria-label="Remove ${esc(e.title)}" onclick="removeEvent(${i})">✕</button>` : ''}
-    </div>`;
-  }).join('') || '<div class="empty">Nothing coming up</div>';
-}
-
-/** Puts an event into the form above, or with null goes back to adding a new one. */
-function editEvent(i){
-  const e = evEditing = i === null ? null : upcoming[i];
-  const el = id => document.getElementById(id);
+/** Puts an event into the form, or with null goes back to adding a new one. */
+function editEvent(e){
+  evEditing = e;
   el('evHeading').textContent = e ? 'Edit event' : 'Add an event';
   el('evSave').textContent = e ? 'Save' : 'Add to calendar';
-  el('evCancel').style.display = e ? '' : 'none';
+  el('evRemove').style.display = e ? '' : 'none';
   el('evNewOnly').style.display = e ? 'none' : '';
   el('evTitle').value = e ? e.title : '';
   // A repeating event can only be renamed.
@@ -1485,20 +1435,14 @@ function editEvent(i){
       el('evDur').insertAdjacentHTML('beforeend', `<option class="own" value="${mins}">${mins} min</option>`);
     el('evDur').value = mins;
   }
-  el('eventCard').scrollIntoView({behavior: 'smooth'});
 }
 
-async function removeEvent(i){
-  const e = upcoming[i];
+async function removeEvent(){
+  const e = evEditing;
   if (!confirm(`Remove “${e.title}”${e.recurring ? ' on every date' : ''} from everyone's calendar?`)) return;
-  show('upMsg', 'Removing…', true);
-  try {
-    const r = await fetch('/api/event/delete', {method:'POST', body: JSON.stringify({uid: e.uid})});
-    const body = await r.json();
-    if (!r.ok) throw new Error(body.error || 'failed');
-    renderUpcoming(body); show('upMsg', '✓ Removed', true);
-    if (evEditing && evEditing.uid === e.uid) editEvent(null);
-  } catch(err){ show('upMsg', err.message, false); }
+  show('evMsg', 'Removing…', true);
+  try { await call('/api/event/delete', {uid: e.uid}); go('Calendar'); toast('Removed'); }
+  catch(err){ show('evMsg', err.message, false); }
 }
 
 async function addEvent(){
@@ -1517,7 +1461,7 @@ async function addEvent(){
         ...(ev ? {uid: ev.uid, was: ev.start} : {repeat: document.getElementById('evRepeat').value})})});
     const body = await r.json();
     if (!r.ok) throw new Error(body.error || 'failed');
-    if (ev) { editEvent(null); loadUpcoming(); return show('evMsg', '✓ Saved', true); }
+    if (ev) { go('Calendar'); return toast('Saved'); }
     document.getElementById('evTitle').value = '';
     document.getElementById('evRepeat').value = '';
     show('evMsg', '✓ Added — on everyone\'s devices now; the Portal board picks it up within a few minutes', true);
@@ -1555,72 +1499,6 @@ scaleSlider.addEventListener('change', async () => {
     msg('Display size set to ' + scaleSlider.value + '%', true);
   } catch(e){ msg(e.message, false); }
 });
-
-// ----- tabs -----
-let currentTabName = 'calendar';
-function showTab(name){
-  currentTabName = name;
-  document.querySelectorAll('[data-tab]').forEach(el =>
-    el.style.display = el.dataset.tab === name ? '' : 'none');
-  // AI cards additionally require AI to be ready — tab logic wins otherwise.
-  if (!aiState.enabled || !aiState.hasKey) {
-    document.getElementById('aiImportCard').style.display = 'none';
-    document.getElementById('aiMealCard').style.display = 'none';
-  }
-  document.querySelectorAll('[data-tabbtn]').forEach(b =>
-    b.className = b.dataset.tabbtn === name ? '' : 'ghost');
-  if (name === 'lists') aisleAct(); // and then the lists
-  if (name === 'family') { loadMembers(); birthdayAct(); }
-  if (name === 'chores') loadChores();
-  if (name === 'calendar') loadUpcoming();
-  if (name === 'routines') loadRoutines();
-  if (name === 'meals') loadMeals();
-}
-
-// ----- shared lists -----
-let pageLists = [];
-
-function renderListsP(){
-  const box = document.getElementById('pageLists');
-  if (!pageLists.length){
-    box.innerHTML = '<div class="empty">No lists yet — groceries, to-dos, packing…</div>';
-    return;
-  }
-  box.innerHTML = pageLists.map(l => {
-    const items = l.items.slice().sort((a,b)=>(a.done?1:0)-(b.done?1:0));
-    let aisle = '';
-    const heading = it => !l.shopId || it.done || it.aisle === aisle ? ''
-      : `<div style="font-size:13px;font-weight:600;color:#d8432f;margin-top:12px;">${esc(aisle = it.aisle)}</div>`;
-    const gBtn = !writers.google || !writers.google.connected ? ''
-      : l.gtasksId
-        ? `<button class="ghost" style="padding:6px 10px;font-size:13px;" onclick="gtasksAct('unlink','${esc(l.id)}')">⇄ Synced</button>`
-        : `<button class="ghost" style="padding:6px 10px;font-size:13px;" onclick="gtasksAct('link','${esc(l.id)}')">⇄ Google Tasks</button>`;
-    return `<div style="margin-bottom:18px;">
-      <div style="display:flex;align-items:center;gap:8px;">
-        <strong style="flex:1;font-size:17px;">${esc(l.name)}</strong>
-        ${gBtn}
-        <button class="ghost" style="padding:6px 10px;font-size:13px;" onclick="listAct({action:'clearDone',listId:'${esc(l.id)}'})">Clear done</button>
-        <button class="del" onclick="listAct({action:'deleteList',listId:'${esc(l.id)}'})">✕</button>
-      </div>
-      ${l.items.length ? `<label style="display:flex;align-items:center;gap:8px;font-size:14px;margin:8px 0 0;">Sort by aisle
-        <select style="margin:0;padding:8px;flex:1;min-width:0;" onchange="listAct({action:'followShop',listId:'${esc(l.id)}',shopId:this.value})">
-          <option value="">Off</option>${shops.map(s => `<option value="${esc(s.id)}" ${s.id === l.shopId ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>` : ''}
-      ${items.map(it => `${heading(it)}
-        <div class="cal-row" style="cursor:pointer;" onclick="listAct({action:'toggleItem',listId:'${esc(l.id)}',itemId:'${esc(it.id)}'})">
-          <div class="dot" style="background:${it.done ? '#f0584c' : 'transparent'};border:2px solid ${it.done ? '#f0584c' : '#c9c4b8'};"></div>
-          <div class="grow" style="${it.done ? 'color:#a3a8b0;text-decoration:line-through;' : ''}">${esc(it.text)}</div>
-          ${l.shopId && !it.done ? `<select aria-label="Aisle for ${esc(it.text)}" style="flex:none;width:44px;margin:0;padding:8px 4px;" onclick="event.stopPropagation()"
-                  data-text="${esc(it.text)}" data-shop="${esc(l.shopId)}" onfocus="fillAisles(this)" onchange="moveItem(this)"><option>⇅</option></select>` : ''}
-          <button class="del" onclick="event.stopPropagation();listAct({action:'deleteItem',listId:'${esc(l.id)}',itemId:'${esc(it.id)}'})">✕</button>
-        </div>`).join('')}
-      <div class="row2" style="margin:8px 0 0;">
-        <input type="text" id="add-${esc(l.id)}" placeholder="Add an item" autocomplete="off" style="margin:0;"
-               onkeydown="if(event.key==='Enter')addItemP('${esc(l.id)}')">
-        <button class="ghost" style="flex:none;" onclick="addItemP('${esc(l.id)}')">Add</button>
-      </div>
-    </div>`;
-  }).join('');
-}
 
 // ----- shops and their aisles -----
 let shops = [], shopId = '', aisles = [];
@@ -1664,7 +1542,6 @@ async function aisleAct(action, done){
   try {
     applyShops((await shopCall('/api/aisles', action)).shops);
     if (action) show('aisleMsg', done || '', true);
-    loadListsP(); // its shop menus come from here
   } catch(e){ show('aisleMsg', e.message, false); }
 }
 function renderAisles(){
@@ -1684,18 +1561,6 @@ function renderAisles(){
 function moveAisle(i, by){
   aisles.splice(i + by, 0, aisles.splice(i, 1)[0]);
   renderAisles();
-}
-async function fillAisles(sel){
-  if (sel.options.length > 1) return;
-  // The saved aisles, as the ones being edited below may not exist yet.
-  (await shopCall('/api/aisles')).shops.find(s => s.id === sel.dataset.shop).aisles.forEach(a => sel.add(new Option(a.name)));
-}
-async function moveItem(sel){
-  try {
-    await shopCall('/api/aisles', {action:'move', shopId: sel.dataset.shop, text: sel.dataset.text, aisle: sel.value});
-    show('listsMsg', `${sel.dataset.text} will always go in ${sel.value}`, true);
-    aisleAct();
-  } catch(e){ show('listsMsg', e.message, false); }
 }
 async function setMap(image){
   try { applyMap((await shopCall('/api/aisles/map', {shopId, image})).shops.find(s => s.id === shopId)); show('aisleMsg', image ? 'Photo saved' : '', true); }
@@ -1724,45 +1589,6 @@ async function readMap(){
     aisles = (await shopCall('/api/aisles/read', {shopId})).aisles; renderAisles();
     show('aisleMsg', 'Check the aisles above, then tap Save shop', true);
   } catch(e){ show('aisleMsg', e.message, false); }
-}
-
-async function loadListsP(){
-  try { pageLists = await (await fetch('/api/lists')).json(); renderListsP(); }
-  catch(e){ show('listsMsg', e.message, false); }
-}
-
-async function listAct(action){
-  try {
-    const r = await fetch('/api/lists', {method:'POST', body: JSON.stringify(action)});
-    const body = await r.json();
-    if (!r.ok) throw new Error(body.error || 'failed');
-    pageLists = body; renderListsP();
-  } catch(e){ show('listsMsg', e.message, false); }
-}
-
-function addListP(){
-  const inp = document.getElementById('newListName');
-  if (!inp.value.trim()) return show('listsMsg', 'Give the list a name', false);
-  listAct({action:'addList', name: inp.value.trim()});
-  inp.value = '';
-}
-
-function addItemP(listId){
-  const inp = document.getElementById('add-' + listId);
-  if (!inp.value.trim()) return;
-  listAct({action:'addItem', listId, text: inp.value.trim()});
-  inp.value = '';
-}
-
-async function gtasksAct(op, listId){
-  show('listsMsg', op === 'link' ? 'Linking with Google Tasks…' : 'Unlinking…', true);
-  try {
-    const r = await fetch('/api/gtasks/' + op, {method:'POST', body: JSON.stringify({listId})});
-    const body = await r.json();
-    if (!r.ok) throw new Error(body.error || 'failed');
-    pageLists = body; renderListsP();
-    show('listsMsg', op === 'link' ? '✓ Two-way sync with Google Tasks is on' : 'Sync removed', true);
-  } catch(e){ show('listsMsg', e.message, false); }
 }
 
 // ----- chores & stars -----
@@ -1837,7 +1663,7 @@ function renderChores(){
         <div style="background:${esc(m.color)};width:${pct}%;height:100%;"></div>
       </div>
     </div>`;
-  }).join('') || '<div class="empty">Add family members first (Family tab)</div>';
+  }).join('') || '<div class="empty">Add family members first (More → People)</div>';
 
   // Chore list
   const dayNames = ['','Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
@@ -2067,7 +1893,7 @@ function renderRoutines(){
     const on = routineSelMembers.includes(m.id);
     return `<button class="${on ? '' : 'ghost'}" style="padding:8px 14px;${on ? 'background:' + esc(m.color) + ';' : ''}"
       onclick="toggleRoutineMember('${esc(m.id)}')">${esc(m.name)}</button>`;
-  }).join('') || '<div class="empty" style="font-size:13px;">Add family members first (Family tab)</div>';
+  }).join('') || '<div class="empty" style="font-size:13px;">Add family members first (More → People)</div>';
 }
 
 function toggleRoutineMember(id){
@@ -2324,7 +2150,7 @@ function applyAi(st){
   const ready = st.enabled && st.hasKey;
   document.getElementById('aiRecipeRow').style.display = ready ? 'flex' : 'none';
   if (ready) aiMealDays();
-  showTab(currentTabName); // re-apply tab visibility with the new AI state
+  ['aiImportCard', 'aiMealCard'].forEach(id => document.getElementById(id).style.display = ready ? '' : 'none');
   const row = document.getElementById('aiModelRow');
   if (st.hasKey && st.models.length) {
     row.style.display = 'block';
@@ -2503,7 +2329,7 @@ const WIZ_STEPS = [
   { kicker: 'STEP 1 · FAMILY', title: 'Who’s in the family?',
     body: () => `
       <div class="wiz-sub">Each person gets a color that follows them everywhere —
-      their events, their chores, their stars. (Later, on the Family tab, you can
+      their events, their chores, their stars. (Later, under More → People, you can
       also give each kid an optional PIN so only they can check off their chores.)</div>
       <div class="card" id="wizMembersBox"></div>
       <button class="ghost" style="width:100%;" onclick="wizAddMemberRow()">+ Add another person</button>`,
@@ -2553,7 +2379,7 @@ const WIZ_STEPS = [
         <div id="wizIcBox"></div>
       </div>
       <div class="wiz-sub" style="font-size:13px;">Prefer Google Calendar? That setup has a few
-      more steps — find it later under <strong>Settings → Two-way sync</strong>.
+      more steps — find it later under <strong>More → Calendars</strong>.
       This is completely skippable: the board works great read-only.</div>`,
     onShow: () => wizRenderIcloud(),
     next: 'Continue' },
@@ -2776,7 +2602,7 @@ const WIZ_STEPS = [
           goes to the right place instead of the calendar.</li>
           <li><strong>Chores &amp; stars, lists, meals</strong> (and optional
           <strong>routines</strong>) each have a tab on the board and here — switch any of
-          them on or off under Settings → Board tabs.</li>
+          them on or off under More → Portal tabs.</li>
           <li><strong>Add this page to your home screen</strong> (Share → Add to Home
           Screen) and it opens like an app.</li>
         </ol>
@@ -2824,7 +2650,7 @@ function showWizard(){
 async function exitWizard(){
   try { await fetch('/api/setup', {method:'POST', body:'{}'}); } catch(e){}
   document.getElementById('wizard').style.display = 'none';
-  load(); loadSaver(); loadEffects(); loadAlarm(); loadFeatures(); loadSync(); loadWriters(); loadScale(); loadWx(); loadPin();
+  loadAll(); refresh();
 }
 
 async function maybeStartWizard(){
@@ -2938,9 +2764,6 @@ async function wizWxSet(lat, lon, label){
 }
 
 document.querySelectorAll('.selfurl').forEach(e => e.textContent = location.host);
-maybeStartWizard();
-showTab('calendar');
-load();
 // ----- board layout (week start / default view / orientation) -----
 async function loadLayout(){
   try {
@@ -3066,21 +2889,17 @@ async function importConfig(){
   } catch(e){ show('cfgMsg', e.message, false); }
 }
 
-loadSaver();
-loadPairing();
-loadBackup();
-loadEffects();
-timerAct();
-loadAlarm();
-loadUpcoming();
-loadFeatures();
-loadSync();
-loadWriters();
-loadScale();
-loadWx();
-loadPin();
-loadLayout();
-loadAi();
+/** Everything the settings pages show. app.js calls this once it has loaded. */
+function loadAll(){
+  [load, loadSaver, loadPairing, loadBackup, loadEffects, timerAct, loadAlarm, loadFeatures, loadSync,
+    loadWriters, loadScale, loadWx, loadPin, loadLayout, loadAi].forEach(f => f());
+}
 </script>
+<div id="float"></div>
+<nav id="bar" aria-label="Main"></nav>
+<div id="toast" role="status" hidden></div>
+<div id="sheet" role="dialog" aria-modal="true" hidden><div tabindex="-1"></div></div>
+<script src="/quick.js"></script>
+<script src="/app.js"></script>
 </body>
 </html>
