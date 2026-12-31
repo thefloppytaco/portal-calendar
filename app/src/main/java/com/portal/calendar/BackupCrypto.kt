@@ -52,6 +52,8 @@ object BackupCrypto {
         val p = blob.trim().split(":")
         if (p.size != 5 || p[0] != MAGIC)
             throw IllegalArgumentException("that isn't an encrypted PortalHub backup")
+        // Android rejects an empty password in a way that would read as a damaged file.
+        if (password.isEmpty()) throw IllegalArgumentException("enter the password for that backup")
         try {
             val b = Base64.getDecoder()
             val iterations = p[1].toInt()

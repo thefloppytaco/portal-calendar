@@ -261,6 +261,7 @@ class ConfigServer(
             if (o.optBoolean("undo")) Backup.undo(ctx)
             else Backup.restore(ctx, o.optString("id").ifEmpty { null },
                 o.optString("file").ifEmpty { null }, o.optString("password"))
+            FamilySync.applyRole(ctx) // the restored setup may be a hub's
             App.instance.notifyDataChanged()
             onConfigChanged()
             json(Backup.statusJson(ctx))
