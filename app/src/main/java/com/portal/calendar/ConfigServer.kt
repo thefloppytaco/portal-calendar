@@ -104,9 +104,16 @@ class ConfigServer(
         }
         s.uri == "/api/sync" && s.method == Method.POST -> {
             readBody(s) // drain — an unread body corrupts the next keep-alive request
+            val now = System.currentTimeMillis()
+            if (store.feeds().isEmpty()) throw IllegalArgumentException("add a calendar first, under More, Calendars")
             onConfigChanged()
-            json("{\"ok\":true}")
+            if (App.instance.activeBoard == null) EventAlarm.syncInBackground(ctx)
+            json("{\"from\":$now}")
         }
+        // Finished once "at" has reached the "from" that starting it gave.
+        s.uri == "/api/sync" && s.method == Method.GET ->
+            json(org.json.JSONObject().put("at", App.instance.sync.lastStarted)
+                .put("problems", org.json.JSONArray(App.instance.sync.lastProblems)).toString())
         s.uri == "/manifest.json" && s.method == Method.GET ->
             newFixedLengthResponse(Response.Status.OK, "application/json", """
                 {"name":"Family Calendar","short_name":"Family",

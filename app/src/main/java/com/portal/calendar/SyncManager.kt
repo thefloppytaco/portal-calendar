@@ -42,8 +42,15 @@ class SyncManager(private val ctx: Context, private val store: ConfigStore) {
     private val executor = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
 
+    /** When the last finished sync began, or 0, and what went wrong in it. */
+    @Volatile var lastStarted = 0L
+        private set
+    @Volatile var lastProblems: List<String> = emptyList()
+        private set
+
     fun requestSync(onDone: (events: List<EventInstance>, problems: List<String>) -> Unit) {
         executor.execute {
+            val started = System.currentTimeMillis()
             val feeds = store.feeds()
             val all = ArrayList<EventInstance>()
             val problems = ArrayList<String>()
@@ -64,7 +71,10 @@ class SyncManager(private val ctx: Context, private val store: ConfigStore) {
             all.sortBy { it.start }
             main.post {
                 EventAlarm.onSynced(ctx, all)
+                if (store.feeds() == feeds) App.instance.lastEvents = all // the phone page shows these, even with no board open
                 onDone(all, problems)
+                lastProblems = problems
+                lastStarted = started
             }
         }
     }

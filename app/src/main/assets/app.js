@@ -8,7 +8,7 @@ const ICON = {
   Shopping: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01', Kids: 'M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8z',
   Meals: 'M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21V3c-3 2-3 8 0 10', Routines: 'M4 12a8 8 0 1 0 8-8M12 8v4l3 2M4 4v4h4',
   Timers: 'M12 9v4l3 2M9 2h6M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16z', More: 'M4 12h2M11 12h2M18 12h2',
-  mic: 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3', plus: 'M12 5v14M5 12h14', tick: 'M5 12l5 5 9-10', on: 'M9 6l6 6-6 6', back: 'M15 6l-6 6 6 6'};
+  mic: 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3', plus: 'M12 5v14M5 12h14', tick: 'M5 12l5 5 9-10', sync: 'M20 11a8 8 0 0 0-14-4.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4.5l2-2.5M20 20v-5h-5', on: 'M9 6l6 6-6 6', back: 'M15 6l-6 6 6 6'};
 
 /** Every page but the main screens: its title, one line about it, and what to load for it. */
 const PAGES = {
@@ -37,7 +37,7 @@ const CHOICES = ['Today', 'Calendar', 'Shopping', 'Kids', 'Meals', 'Routines', '
 
 const TIPS = {
   Today: ['Tap a circle when a job is done. Undo appears for a few seconds.', 'Tap + to type something, or the mic to say it.', 'When a child asks for a reward, answer Yes or No here.'],
-  Calendar: ['Switch between Day, Week and Month at the top, and use the arrows to move.', 'Tap a day to see what is on.', 'Tap an event to change or remove it. Repeating events can only be renamed.', 'No Edit button? That calendar is view-only. Connect it under More, Calendars.'],
+  Calendar: ['Switch between Day, Week and Month at the top, and use the arrows to move.', 'Tap Sync to fetch changes now. Otherwise the Portal does it every 15 minutes or so. Google can be slow to pass on changes made elsewhere.', 'Tap a day to see what is on.', 'Tap an event to change or remove it. Repeating events can only be renamed.', 'No Edit button? That calendar is view-only. Connect it under More, Calendars.'],
   Shopping: ['Tap an item once it is in the trolley.', 'Choose the shop you are in to put the list in the order you walk it.', 'Something in the wrong aisle? Tap ⋯ next to it. The app remembers, for that shop.', 'Add more shops, or a photo of a store map, under Your shops.'],
   Kids: ['Chores earn stars. Routines are daily habits and earn none.', 'Tick things off here or on the Portal, whichever is nearer.', 'Tap Rewards to set what stars can buy.'],
   More: ['Everything else lives here, including all settings.', 'Change the buttons along the bottom under Bottom menu.'],
@@ -88,6 +88,7 @@ const LOAD = {
     weekStart = (await call('/api/layout')).weekStartResolved - 1;
     const dates = calDates(), from = Quick.iso(dates[0]), list = await call(`/api/events?from=${from}&days=${dates.length}`);
     if (Quick.iso(calDates()[0]) === from) onScreen = list; // or someone has moved on since
+    synced = await call('/api/sync');
   },
   chores: async () => { choreStatus = await call('/api/chores'); },
   routines: async () => { routineStatus = await call('/api/routines'); },
@@ -167,7 +168,7 @@ function drawPage() {
   }
   const waiting = NEEDS[p] && !loaded.has(p);
   const [title, sub, body] = waiting ? [p, '', '<div class="empty">Asking the Portal…</div>'] : main();
-  el('screen').innerHTML = `<div class="head"><div style="flex:1"><h1>${title}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}</div>${addButtons}${helpButton}</div>${body}`;
+  el('screen').innerHTML = `<div class="head"><div style="flex:1"><h1>${title}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}</div>${addButtons}${p === 'Calendar' ? syncButton() : ''}${helpButton}</div>${body}`;
   tickTimers();
 }
 const addButtons = `<div id="float"><button class="mic" aria-label="Say it" onclick="talk()">${svg(ICON.mic, 26)}</button><button aria-label="Add something" onclick="addSheet()">${svg(ICON.plus, 28)}</button></div>`;
@@ -227,6 +228,24 @@ async function tick(kind, id, undoing) {
 
 // ----- Calendar: a day, a week or a month -----
 let day = Quick.iso(new Date()), lastToday = day, onScreen = [], weekStart = 1; // 0 is Sunday
+let synced = {at: 0, problems: []}, syncing = false;
+const syncButton = () => `<button class="ghost sync${syncing ? ' busy' : ''}" ${syncing ? 'aria-busy="true"' : ''} onclick="syncNow()">${svg(ICON.sync, 20)}${syncing ? 'Syncing' : 'Sync'}</button>`;
+/** Has the Portal fetch its calendars now, and waits for the result. */
+async function syncNow() {
+  if (syncing) return;
+  syncing = true;
+  if (page() === 'Calendar') draw(); else toast('Syncing…');
+  try {
+    const {from} = await call('/api/sync', {}), end = Date.now() + 60000;
+    do {
+      await new Promise(r => setTimeout(r, 700));
+      synced = await call('/api/sync');
+    } while (synced.at < from && Date.now() < end);
+    toast(synced.at < from ? 'Still syncing. Look again in a minute' : synced.problems.length ? synced.problems.join('. ') : 'Calendars are up to date');
+  } catch (e) { toast(e.message); }
+  syncing = false;
+  if (page() === 'Calendar') await refresh();
+}
 const VIEWS = ['Day', 'Week', 'Month'];
 const calView = () => VIEWS.includes(store.get('calView')) ? store.get('calView') : 'Day';
 const noon = iso => new Date(iso + 'T12:00');
@@ -251,7 +270,7 @@ function calendar() {
   const title = month ? d.toLocaleDateString([], {month: 'long', year: 'numeric'}) : `${short(dates[0])} to ${short(dates[6])}`;
   const cell = (x, i) => { const iso = Quick.iso(x); return `<button class="day${iso === now ? ' now' : ''}${month && x.getMonth() !== d.getMonth() ? ' other' : ''}" aria-pressed="${iso === day}" aria-label="${esc(dayName(x))}${onDay(iso).length ? ', has events' : ''}" onclick="pickDay('${iso}')">${i < 7 ? x.toLocaleDateString([], {weekday: 'short'}) : ''}<b>${x.getDate()}</b><i style="visibility:${onDay(iso).length ? 'visible' : 'hidden'}"></i>${month ? onDay(iso).slice(0, 3).map(([e]) => `<span class="ev" style="border-color:${esc(e.color)}">${esc(e.title)}</span>`).join('') + (onDay(iso).length > 3 ? `<span class="ev">+${onDay(iso).length - 3} more</span>` : '') : ''}</button>`; };
   const section = iso => { const list = onDay(iso); return `<section><h2 class="date">${esc(dayName(noon(iso)))}${iso === now ? ', today' : ''}</h2>${list.map(eventCard).join('') || '<div class="note" style="margin-bottom:14px">Nothing planned</div>'}</section>`; };
-  return ['Calendar', '', `
+  return ['Calendar', synced.problems.length ? synced.problems.join('. ') : synced.at ? 'Synced at ' + time(synced.at) : '', `
     <div class="views" role="group" aria-label="Show">${VIEWS.map(v => `<button aria-pressed="${v === view}" onclick="setView('${v}')">${v}</button>`).join('')}</div>
     <div class="period"><button class="ghost round" aria-label="Earlier" ${canMove(-1) ? '' : 'disabled'} onclick="moveCal(-1)">${svg(ICON.back)}</button><b>${esc(title)}</b>
       ${dates.some(x => Quick.iso(x) === now) ? '' : `<button class="ghost" onclick="pickDay('${now}')">Today</button>`}<button class="ghost round" aria-label="Later" ${canMove(1) ? '' : 'disabled'} onclick="moveCal(1)">${svg(ICON.on)}</button></div>

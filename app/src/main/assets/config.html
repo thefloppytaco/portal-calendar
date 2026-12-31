@@ -1013,10 +1013,6 @@ async function removeCal(i){
   catch(e){ feeds.splice(i,0,removed); editing = wasEditing; msg(e.message, false); }
 }
 
-async function syncNow(){
-  try { await fetch('/api/sync', {method:'POST'}); msg('Sync started', true); }
-  catch(e){ msg(e.message, false); }
-}
 
 function applySaverStatus(st){
   document.querySelectorAll('input[name=ssMode]').forEach(r => r.checked = (r.value === st.mode));

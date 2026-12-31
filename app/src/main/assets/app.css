@@ -33,6 +33,9 @@ input[type=range] { accent-color: var(--accent) !important; }
 .head.sub-page { align-items: center; margin-left: -10px; }
 .head.sub-page h1 { font-size: 24px; }
 .head p { margin: 2px 0 0; font-size: 15px; color: var(--muted); }
+.sync { display: flex; align-items: center; gap: 8px; padding: 0 16px; }
+.sync.busy svg { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 .round { width: 44px; height: 44px; padding: 0; border-radius: 22px; flex: none; display: flex; align-items: center; justify-content: center; font-size: 19px; }
 button.plain { background: none; color: var(--ink); font-weight: 400; text-align: left; padding: 0; border-radius: 0; width: 100%; }
 button.link { background: none; color: var(--accent); padding: 0; margin-right: 18px; }
@@ -104,7 +107,7 @@ h2.date { margin: 16px 0 8px; }
 .orb { width: 96px; height: 96px; border-radius: 48px; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; margin: 24px auto 30px; box-shadow: 0 0 0 calc(6px + var(--level, 0) * 26px) #f9e1de; transition: box-shadow .1s; }
 .tips p { margin: 0; padding: 11px 0; border-top: 1px solid var(--line); font-size: 17px; }
 #wizard { z-index: 80; }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
 /* Tablets, sideways phones and computers: the menu moves to the side and cards sit side by side. */
 @media (min-width: 720px) {
