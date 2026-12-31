@@ -147,18 +147,10 @@ object GoogleCal {
     }
 
     fun addEvent(ctx: Context, calendarId: String, title: String,
-                 startMillis: Long, endMillis: Long, allDay: Boolean) {
-        val utc = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
-            .apply { timeZone = TimeZone.getTimeZone("UTC") }
-        val day = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        fun side(millis: Long) = JSONObject().apply {
-            if (allDay) put("date", day.format(Date(millis)))
-            else put("dateTime", utc.format(Date(millis)))
-        }
-        val body = JSONObject()
-            .put("summary", title)
-            .put("start", side(startMillis))
-            .put("end", side(endMillis))
+                 startMillis: Long, endMillis: Long, allDay: Boolean,
+                 repeat: IcsText.Repeat = IcsText.Repeat.NEVER) {
+        val body = timing(IcsText.Timing(startMillis, endMillis, allDay)).put("summary", title)
+        repeat.rule?.let { body.put("recurrence", JSONArray().put("RRULE:$it")) }
         val req = Request.Builder()
             .url("$API/calendars/${URLEncoder.encode(calendarId, "UTF-8")}/events")
             .header("Authorization", "Bearer " + accessToken(ctx))
@@ -168,6 +160,49 @@ object GoogleCal {
             if (resp.code !in 200..299)
                 throw IllegalArgumentException("Google refused the event (HTTP ${resp.code}) — try reconnecting Google")
         }
+    }
+
+    /**
+     * Renames and, if [timing] is given, moves the event with this iCal UID. A repeating
+     * event is renamed everywhere. Returns false if no connected calendar has it.
+     */
+    fun editByUid(ctx: Context, uid: String, title: String, timing: IcsText.Timing?): Boolean {
+        val token = accessToken(ctx)
+        fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+        var changed = false
+        for ((calId, _) in calendars(ctx)) {
+            val events = "$API/calendars/${enc(calId)}/events"
+            val find = Request.Builder().url("$events?iCalUID=${enc(uid)}&showDeleted=false&maxResults=50")
+                .header("Authorization", "Bearer $token").get().build()
+            val items = client.newCall(find).execute().use { r ->
+                if (r.code in 200..299) JSONObject(r.body?.string() ?: "{}").optJSONArray("items") else null
+            } ?: continue
+            for (i in 0 until items.length()) {
+                val item = items.getJSONObject(i)
+                if (timing != null && (item.has("recurrence") || item.has("recurringEventId")))
+                    throw IllegalArgumentException("a repeating event can only be renamed here")
+                val body = (timing?.let { timing(it) } ?: JSONObject()).put("summary", title)
+                val req = Request.Builder().url("$events/${enc(item.getString("id"))}")
+                    .header("Authorization", "Bearer $token").patch(body.toString().toRequestBody(JSON)).build()
+                val code = client.newCall(req).execute().use { it.code }
+                if (code == 403) throw IllegalArgumentException("that calendar is read-only")
+                if (code !in 200..299) throw IllegalArgumentException("Google refused the change (HTTP $code)")
+                changed = true
+            }
+            if (changed) return true
+        }
+        return false
+    }
+
+    /** Google's start and end. The unused form is null, so a patch can switch between all-day and timed. */
+    private fun timing(t: IcsText.Timing): JSONObject {
+        val zone = TimeZone.getDefault()
+        val fmt = SimpleDateFormat(if (t.allDay) "yyyy-MM-dd" else "yyyy-MM-dd'T'HH:mm:ss", Locale.US)
+        fun side(millis: Long) = JSONObject()
+            .put("date", if (t.allDay) fmt.format(Date(millis)) else JSONObject.NULL)
+            .put("dateTime", if (t.allDay) JSONObject.NULL else fmt.format(Date(millis)))
+            .put("timeZone", if (t.allDay) JSONObject.NULL else zone.id)
+        return JSONObject().put("start", side(t.start)).put("end", side(t.end))
     }
 
     /** A fresh access token for sibling Google APIs (Tasks). */

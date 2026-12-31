@@ -112,9 +112,14 @@ object CalDav {
 
     /** Creates a VEVENT in the given calendar collection; returns its UID. */
     fun addEventTo(ctx: Context, target: String, title: String,
-                   startMillis: Long, endMillis: Long, allDay: Boolean): String {
-        return client(ctx).addEvent(target, title, startMillis, endMillis, allDay)
+                   startMillis: Long, endMillis: Long, allDay: Boolean,
+                   repeat: IcsText.Repeat = IcsText.Repeat.NEVER): String {
+        return client(ctx).addEvent(target, title, startMillis, endMillis, allDay, repeat)
     }
+
+    /** Changes the VEVENT with this UID on whichever connected calendar holds it. False if none does. */
+    fun editByUid(ctx: Context, uid: String, title: String, timing: IcsText.Timing?): Boolean =
+        client(ctx).editByUid(calendars(ctx).map { it.href }, uid, title, timing)
 
     /**
      * Deletes the VEVENT with this UID from whichever connected calendar holds
@@ -125,6 +130,11 @@ object CalDav {
         val c = runCatching { client(ctx) }.getOrNull() ?: return false
         return c.deleteByUid(calendars(ctx).map { it.href }, uid)
     }
+
+    fun daysBetween(start: Long, end: Long): Int = Math.round((end - start) / 86_400_000.0).toInt().coerceAtLeast(1)
+
+    fun addDays(start: Long, days: Int): Long =
+        Calendar.getInstance().apply { timeInMillis = start; add(Calendar.DAY_OF_MONTH, days) }.timeInMillis
 
     /** Builds start/end millis from the config page's form fields (device tz). */
     fun eventWindow(date: String, time: String?, durationMins: Int, allDay: Boolean): Pair<Long, Long> {

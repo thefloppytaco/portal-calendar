@@ -45,13 +45,25 @@ object Writers {
         else prefs(ctx).edit().remove("write_target").apply()
     }
 
-    fun addEvent(ctx: Context, title: String, start: Long, end: Long, allDay: Boolean) {
+    fun addEvent(ctx: Context, title: String, start: Long, end: Long, allDay: Boolean,
+                 repeat: IcsText.Repeat = IcsText.Repeat.NEVER) {
         val t = target(ctx)
             ?: throw IllegalArgumentException("connect iCloud, CalDAV or Google first (Two-way sync card)")
         when (t.kind) {
-            "icloud" -> CalDav.addEventTo(ctx, t.id, title, start, end, allDay)
-            "google" -> GoogleCal.addEvent(ctx, t.id, title, start, end, allDay)
+            "icloud" -> CalDav.addEventTo(ctx, t.id, title, start, end, allDay, repeat)
+            "google" -> GoogleCal.addEvent(ctx, t.id, title, start, end, allDay, repeat)
         }
+    }
+
+    /** Changes an event on whichever connected account holds it. False if none does. */
+    fun editEvent(ctx: Context, uid: String, title: String, timing: IcsText.Timing?): Boolean {
+        val tries = listOfNotNull(
+            { GoogleCal.editByUid(ctx, uid, title, timing) }.takeIf { GoogleCal.isConnected(ctx) },
+            { CalDav.editByUid(ctx, uid, title, timing) }.takeIf { CalDav.isConnected(ctx) })
+        // One account being unreachable mustn't hide that the event is on the other.
+        val results = tries.map { attempt -> runCatching(attempt).also { if (it.getOrDefault(false)) return true } }
+        results.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
+        return false
     }
 
     /**
