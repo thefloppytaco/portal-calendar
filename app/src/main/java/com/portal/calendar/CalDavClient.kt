@@ -166,22 +166,33 @@ class CalDavClient(private val server: String, private val user: String, passwor
     }
 
     /**
-     * Renames and, if [timing] is given, moves the event with this UID. Returns false if none
-     * of [calendarHrefs] has it. The stored text is edited rather than rebuilt, and only
+     * Renames the event with this UID if [title] is given and moves it if [timing] is. Returns
+     * false if none of [calendarHrefs] has it, and throws if one of them couldn't be searched. The stored text is edited rather than rebuilt, and only
      * written back if nobody else changed it in between.
      */
-    fun editByUid(calendarHrefs: List<String>, uid: String, title: String, timing: IcsText.Timing?): Boolean {
+    fun editByUid(calendarHrefs: List<String>, uid: String, title: String?, oldTitle: String,
+                  timing: IcsText.Timing?): Boolean {
+        var problem: String? = null
         for (calHref in calendarHrefs) {
-            val hrefs = try { hrefsByUid(calHref, uid) }
-                catch (e: RedirectedException) { throw IllegalArgumentException(REDIRECTED) }
+            val hrefs = try {
+                hrefsByUid(calHref, uid) { r ->
+                    checkAuth(r)
+                    if (r.code != 404 && r.code != 410) problem = "${serverName()} error HTTP ${r.code}"
+                }
+            } catch (e: RedirectedException) {
+                problem = REDIRECTED
+                emptyList()
+            }
             for (href in hrefs) {
                 val url = CalDavXml.resolve(calHref, href)
-                val get = Request.Builder().url(url).header("Authorization", auth).build()
+                // Compressing proxies change the ETag, and then If-Match can't work.
+                val get = Request.Builder().url(url).header("Authorization", auth)
+                    .header("Accept-Encoding", "identity").build()
                 val (etag, text) = execute(get, follow = false) {
                     if (it.code !in 200..299) throw IllegalArgumentException("${serverName()} error HTTP ${it.code}")
                     it.header("ETag") to (it.body?.string() ?: "")
                 }
-                val body = IcsText.edit(text, title, timing, ZoneId.systemDefault(), System.currentTimeMillis())
+                val body = IcsText.edit(text, title, oldTitle, timing, ZoneId.systemDefault(), System.currentTimeMillis())
                 val put = Request.Builder().url(url).header("Authorization", auth)
                     .apply { if (etag != null && !etag.startsWith("W/")) header("If-Match", etag) }
                     .put(body.toRequestBody(ICS)).build()
@@ -195,6 +206,7 @@ class CalDavClient(private val server: String, private val user: String, passwor
                 }
             }
         }
+        problem?.let { throw IllegalArgumentException(it) }
         return false
     }
 
@@ -221,7 +233,7 @@ class CalDavClient(private val server: String, private val user: String, passwor
      * so it only narrows the search: calendar-data is requested too and each candidate's
      * UID is compared exactly, to never delete a different event.
      */
-    private fun hrefsByUid(calUrl: String, uid: String): List<String> {
+    private fun hrefsByUid(calUrl: String, uid: String, onError: (Reply) -> Unit = {}): List<String> {
         val body = """<?xml version="1.0" encoding="utf-8"?>
             <c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
             <d:prop><d:getetag/><c:calendar-data/></d:prop>
@@ -230,7 +242,7 @@ class CalDavClient(private val server: String, private val user: String, passwor
             </c:comp-filter></c:comp-filter></c:filter></c:calendar-query>""".trimIndent()
         val r = request("REPORT", calUrl, 1, body)
         if (r.redirected) throw RedirectedException()
-        if (!r.ok) return emptyList()
+        if (!r.ok) { onError(r); return emptyList() }
         return CalDavXml.hrefsWithExactUid(r.body, uid)
     }
 
