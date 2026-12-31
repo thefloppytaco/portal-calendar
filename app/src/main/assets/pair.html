@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pair this phone</title>
+<style>
+  body{font-family:-apple-system,Roboto,sans-serif;background:#f4f1ea;color:#333a45;margin:0;padding:40px 20px;}
+  main{max-width:380px;margin:0 auto;background:#fff;border-radius:16px;padding:24px;}
+  h1{font-size:22px;margin:0 0 8px;} p{color:#737983;line-height:1.45;}
+  input,button{width:100%;box-sizing:border-box;font-size:22px;padding:14px;border-radius:12px;}
+  input{border:1px solid #ddd8cc;text-align:center;letter-spacing:.15em;}
+  button{margin-top:12px;border:0;background:#f0584c;color:#fff;font-size:17px;font-weight:600;}
+  .err{color:#b3402f;}
+</style></head><body><main>
+<h1>Pair this phone</h1>
+<p>On the Portal, tap <strong>⚙ Settings</strong>. Scan the code there, or type its digits here.</p>
+<p class="err" role="alert">{{error}}</p>
+<form action="/pair"><input name="code" aria-label="Pairing code" inputmode="numeric" autocomplete="off" placeholder="1234 5678" required>
+<button>Pair</button></form>
+</main></body></html>
