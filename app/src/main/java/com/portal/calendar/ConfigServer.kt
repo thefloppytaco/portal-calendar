@@ -183,7 +183,8 @@ class ConfigServer(
         }
         s.uri == "/api/google/begin" && s.method == Method.POST -> {
             val o = org.json.JSONObject(readBody(s))
-            val url = GoogleCal.begin(ctx, o.getString("clientId").trim(), o.getString("clientSecret").trim())
+            val url = if (o.optBoolean("drive")) GoogleCal.beginDrive(ctx)
+                else GoogleCal.begin(ctx, o.getString("clientId").trim(), o.getString("clientSecret").trim())
             json(org.json.JSONObject().put("authUrl", url).toString())
         }
         s.uri == "/api/google/code" && s.method == Method.POST -> {
@@ -239,6 +240,30 @@ class ConfigServer(
             App.instance.notifyDataChanged() // refresh chores/lists/meals tabs
             onConfigChanged() // rebuilds the board (layout/feeds/creds all may differ)
             json("{\"ok\":true}")
+        }
+        s.uri == "/api/backup" && s.method == Method.GET ->
+            json(Backup.statusJson(ctx))
+        s.uri == "/api/backup" && s.method == Method.POST -> {
+            val o = org.json.JSONObject(readBody(s))
+            if (o.has("password")) Backup.setPassword(ctx, o.getString("password"))
+            if (o.has("every")) Backup.setEvery(ctx, o.getString("every"))
+            if (o.optBoolean("now")) Backup.run(ctx)
+            json(Backup.statusJson(ctx))
+        }
+        s.uri == "/api/backup/copies" && s.method == Method.GET ->
+            json(Backup.copiesJson(ctx))
+        s.uri == "/api/backup/file" && s.method == Method.GET ->
+            newFixedLengthResponse(Response.Status.OK, "application/octet-stream", Backup.sealed(ctx)).apply {
+                addHeader("Content-Disposition", "attachment; filename=\"${Backup.fileName()}\"")
+            }
+        s.uri == "/api/backup/restore" && s.method == Method.POST -> {
+            val o = org.json.JSONObject(readBody(s))
+            if (o.optBoolean("undo")) Backup.undo(ctx)
+            else Backup.restore(ctx, o.optString("id").ifEmpty { null },
+                o.optString("file").ifEmpty { null }, o.optString("password"))
+            App.instance.notifyDataChanged()
+            onConfigChanged()
+            json(Backup.statusJson(ctx))
         }
         s.uri == "/api/layout" && s.method == Method.GET ->
             json(org.json.JSONObject()

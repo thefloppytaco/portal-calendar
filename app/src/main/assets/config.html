@@ -60,6 +60,7 @@
   .row2 { display: flex; align-items: center; gap: 12px; margin: 6px 0 12px; }
   .btnrow { display: flex; gap: 10px; margin-top: 4px; }
   .btnrow button { flex: 1; }
+  button:disabled { opacity: .45; cursor: default; }
   .msgline { min-height: 22px; font-size: 14px; margin-top: 10px; }
   .msgline.ok { color: #2e9e4f; } .msgline.err { color: #d63b2f; }
 
@@ -501,6 +502,55 @@
     </select>
     <div style="font-size:13px;color:#737983;margin-top:8px;">Mount the Portal sideways? Pick Portrait, or pick Auto-rotate and just turn it — the board flips and reflows to match.</div>
     <div id="layoutMsg" class="msgline"></div>
+  </div>
+
+  <div class="card" data-tab="settings">
+    <strong>Cloud backup</strong>
+    <p style="font-size:13px;color:#737983;margin:6px 0 10px;">Saves everything on this Portal to your own Google Drive, encrypted with your password. The last 7 versions are kept. Calendar events aren't included: they already live in Google or iCloud.</p>
+    <div id="bkStatus" style="font-size:14px;"></div>
+
+    <label for="bkPass" id="bkPassLabel">1. Choose a backup password</label>
+    <div class="row2">
+      <input type="password" id="bkPass" placeholder="At least 8 characters" autocomplete="new-password" style="margin:0;flex:1;min-width:0;">
+      <button class="ghost" style="flex:none;" onclick="bkSetPass()">Save</button>
+    </div>
+    <div style="font-size:13px;color:#b3402f;margin-top:6px;">Write it down. Without it a backup can't be opened, by anyone.</div>
+
+    <div id="bkDriveBox" style="margin-top:14px;">
+      <div style="font-size:14px;">2. Allow Google Drive</div>
+      <div id="bkNeedGoogle" style="font-size:13px;color:#737983;margin-top:4px;">Connect Google Calendar under Two-way sync first.</div>
+      <div id="bkAllow">
+        <div style="font-size:13px;color:#737983;margin:4px 0 8px;">Turn on the <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">Google Drive API</a> in the Google Cloud project you made for the calendar, then sign in once more. PortalHub can only see files it made itself.</div>
+        <button class="ghost" style="width:100%;" onclick="bkBegin()">Get sign-in link</button>
+        <div id="bkStep2" style="display:none;font-size:14px;margin-top:10px;">
+          <a id="bkAuthLink" href="#" target="_blank" rel="noopener"><strong>Sign in with Google</strong></a>, then copy the full address of the "site can't be reached" page and paste it here:
+          <input type="text" id="bkCode" placeholder="http://localhost:8090/oauth?code=…" autocomplete="off">
+          <button class="ghost" style="width:100%;" onclick="bkFinish()">Finish</button>
+        </div>
+      </div>
+    </div>
+
+    <label for="bkEvery" style="margin-top:14px;">3. Back up</label>
+    <select id="bkEvery" style="width:100%;" onchange="bkPost({every:this.value}, '✓ Saved')">
+      <option value="off">Off</option><option value="daily">Every night</option><option value="weekly">Every week</option>
+    </select>
+    <button style="width:100%;margin-top:10px;" id="bkNow" onclick="bkPost({now:true}, '✓ Backed up')">Back up now</button>
+    <div id="bkMsg" class="msgline"></div>
+
+    <details>
+      <summary>Restore a backup</summary>
+      <div style="font-size:13px;color:#737983;margin:8px 0;">Replaces this Portal's calendars, members, chores, lists, meals and settings. What's here now is kept until the next restore, so you can undo it.</div>
+      <button class="ghost" style="width:100%;" onclick="bkLoadCopies()">Show backups in Google Drive</button>
+      <select id="bkCopies" aria-label="Backup to restore" style="width:100%;margin-top:8px;display:none;"></select>
+      <label for="bkFile">…or a downloaded backup file</label>
+      <input type="file" id="bkFile" style="display:block;width:100%;margin:6px 0 10px;">
+      <label for="bkRestorePass">Password for that backup</label>
+      <input type="password" id="bkRestorePass" autocomplete="off">
+      <button class="ghost" style="width:100%;" onclick="bkRestore()">Restore</button>
+      <button class="ghost" id="bkUndo" style="width:100%;margin-top:8px;display:none;" onclick="bkUndoRestore()">Undo the last restore</button>
+      <div id="bkRestoreMsg" class="msgline"></div>
+    </details>
+    <button class="ghost" id="bkDownload" style="width:100%;margin-top:10px;" onclick="location.href='/api/backup/file'">Download an encrypted backup file</button>
   </div>
 
   <div class="card" data-tab="settings">
@@ -2385,6 +2435,76 @@ async function saveLayout(){
   } catch(e){ show('layoutMsg', e.message, false); }
 }
 
+// ----- cloud backup -----
+async function api(path, body){
+  const r = await fetch(path, body && {method:'POST', body: JSON.stringify(body)});
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || 'failed');
+  return data;
+}
+function applyBackup(st){
+  const el = id => document.getElementById(id), on = (id, v) => el(id).style.display = v ? '' : 'none';
+  el('bkPassLabel').textContent = st.hasPassword ? '1. Password is set ✓ (enter a new one to change it)' : '1. Choose a backup password';
+  on('bkDriveBox', !st.drive); on('bkNeedGoogle', !st.google); on('bkAllow', st.google);
+  el('bkEvery').value = st.every;
+  el('bkEvery').disabled = el('bkNow').disabled = !(st.drive && st.hasPassword);
+  el('bkDownload').disabled = !st.hasPassword;
+  on('bkUndo', st.canUndo);
+  const last = st.lastOk ? 'Last backup: <strong>' + esc(new Date(st.lastOk).toLocaleString([], {dateStyle:'medium', timeStyle:'short'})) + '</strong>' : 'No backup yet.';
+  const bad = st.error ? 'Last try failed: ' + esc(st.error) : st.overdue ? 'Backups are being missed. Check the Portal is on and online.' : '';
+  el('bkStatus').innerHTML = last + (bad ? `<div style="color:#b3402f;margin-top:4px;">${bad}</div>` : '');
+}
+async function loadBackup(){ try { applyBackup(await api('/api/backup')); } catch(e){} }
+async function bkPost(body, done){
+  show('bkMsg', 'Working…', true);
+  try { applyBackup(await api('/api/backup', body)); show('bkMsg', done, true); }
+  catch(e){ show('bkMsg', e.message, false); loadBackup(); }
+}
+async function bkSetPass(){
+  const f = document.getElementById('bkPass');
+  await bkPost({password: f.value}, '✓ Password saved. Older backups still need the password they were made with.');
+  f.value = '';
+}
+async function bkBegin(){
+  try {
+    document.getElementById('bkAuthLink').href = (await api('/api/google/begin', {drive:true})).authUrl;
+    document.getElementById('bkStep2').style.display = '';
+  } catch(e){ show('bkMsg', e.message, false); }
+}
+async function bkFinish(){
+  try {
+    applyWriters(await api('/api/google/code', {code: document.getElementById('bkCode').value.trim()}));
+    const st = await api('/api/backup'); applyBackup(st);
+    show('bkMsg', st.drive ? '✓ Google Drive allowed' : 'Drive wasn’t allowed. Sign in again and tick the Google Drive box.', st.drive);
+  } catch(e){ show('bkMsg', e.message, false); }
+}
+async function bkLoadCopies(){
+  const sel = document.getElementById('bkCopies');
+  try {
+    const list = await api('/api/backup/copies');
+    sel.innerHTML = list.map(c => `<option value="${esc(c.id)}">${esc(new Date(c.created).toLocaleString([], {dateStyle:'medium', timeStyle:'short'}))}${c.thisPortal ? '' : ' (another Portal)'}</option>`).join('');
+    sel.style.display = list.length ? '' : 'none';
+    show('bkRestoreMsg', list.length ? '' : 'No backups found in Google Drive', !!list.length);
+  } catch(e){ show('bkRestoreMsg', e.message, false); }
+}
+async function bkRestore(){
+  const file = document.getElementById('bkFile').files[0], id = document.getElementById('bkCopies').value;
+  if (!file && !id) return show('bkRestoreMsg', 'Choose a backup first', false);
+  if (!confirm('Replace everything on this Portal with that backup?')) return;
+  show('bkRestoreMsg', 'Restoring…', true);
+  try {
+    const body = {password: document.getElementById('bkRestorePass').value};
+    if (file) body.file = await file.text(); else body.id = id;
+    await api('/api/backup/restore', body);
+    show('bkRestoreMsg', '✓ Restored. Reloading…', true); setTimeout(() => location.reload(), 1200);
+  } catch(e){ show('bkRestoreMsg', e.message, false); }
+}
+async function bkUndoRestore(){
+  if (!confirm('Go back to how this Portal was before the last restore?')) return;
+  try { await api('/api/backup/restore', {undo:true}); location.reload(); }
+  catch(e){ show('bkRestoreMsg', e.message, false); }
+}
+
 // ----- backup / clone -----
 async function exportConfig(){
   show('cfgMsg', 'Exporting…', true);
@@ -2408,6 +2528,7 @@ async function importConfig(){
 }
 
 loadSaver();
+loadBackup();
 loadEffects();
 loadFeatures();
 loadSync();

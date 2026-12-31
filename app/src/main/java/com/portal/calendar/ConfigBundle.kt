@@ -20,7 +20,7 @@ object ConfigBundle {
     private const val PREFS = "config"
 
     // Prefs that are caches/short-lived — re-derived on the target device.
-    private val SKIP_PREFS = setOf("g_access", "g_token_exp")
+    private val SKIP_PREFS = setOf("g_access", "g_token_exp") + Backup.PREFS
 
     private val DATA_FILES = listOf(
         "members.json", "lists.json", "chores.json", "chore_done.json",
@@ -101,8 +101,15 @@ object ConfigBundle {
         }
 
         // Apply (validated): replace config prefs wholesale, then data files.
-        val editor = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear()
-        for ((k, t, v) in parsedPrefs) when (t) {
+        // The backup setup belongs to this device, so an import leaves it alone.
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val own = prefs.all.filterKeys { it in Backup.PREFS }
+        val editor = prefs.edit().clear()
+        for ((k, v) in own) when (v) {
+            is Long -> editor.putLong(k, v)
+            is String -> editor.putString(k, v)
+        }
+        for ((k, t, v) in parsedPrefs) if (k !in Backup.PREFS) when (t) {
             "b" -> editor.putBoolean(k, v as Boolean)
             "i" -> editor.putInt(k, v as Int)
             "l" -> editor.putLong(k, v as Long)
