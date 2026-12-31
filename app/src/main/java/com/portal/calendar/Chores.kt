@@ -185,7 +185,7 @@ object Chores {
                     }
                     if (!removed) done.put(JSONObject()
                         .put("choreId", id).put("date", today).put("memberId", memberId))
-                    prune(done)
+                    prune(ctx, done)
                 }
             }
             "setGoal" -> {
@@ -215,11 +215,23 @@ object Chores {
         return false
     }
 
-    private fun prune(done: JSONArray) {
+    /** Who earned each logged star, for the [Rewards] balance. */
+    fun starLog(ctx: Context): List<String> = Data.readArray(ctx, DONE).let { done ->
+        (0 until done.length()).map { done.getJSONObject(it).optString("memberId") }
+    }
+
+    /** Old completions leave the log, but the stars stay spendable. */
+    private fun prune(ctx: Context, done: JSONArray) {
         val cutoff = Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, -60) }
         val cut = dayFmt().format(cutoff.time)
-        for (i in done.length() - 1 downTo 0)
-            if (done.getJSONObject(i).optString("date") < cut) done.remove(i)
+        val old = ArrayList<String>()
+        for (i in done.length() - 1 downTo 0) {
+            val d = done.getJSONObject(i)
+            if (d.optString("date") >= cut) continue
+            old.add(d.optString("memberId"))
+            done.remove(i)
+        }
+        Rewards.bank(ctx, StarBalance.of(emptyMap(), old, emptyList()))
     }
 
     private fun weekStartStr(ctx: Context): String {

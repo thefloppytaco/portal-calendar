@@ -25,7 +25,7 @@ object ConfigBundle {
     private val DATA_FILES = listOf(
         "members.json", "lists.json", "chores.json", "chore_done.json",
         "star_goals.json", "chore_history.json", "mealplan.json",
-        "recipes.json", "magic_done.json", "routines.json", "routine_done.json")
+        "recipes.json", "magic_done.json", "routines.json", "routine_done.json") + Rewards.FILES
 
     fun export(ctx: Context): String {
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -99,6 +99,11 @@ object ConfigBundle {
                 throw IllegalArgumentException("the backup code's data is malformed — nothing was changed")
             }
         }
+
+        // Export skips files that don't exist yet. Keeping ours next to the bundle's chore log
+        // would count the same stars twice.
+        for (name in Rewards.FILES)
+            if (parsedFiles.none { it.first == name }) parsedFiles.add(name to "[]")
 
         // Apply (validated): replace config prefs wholesale, then data files.
         val editor = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear()

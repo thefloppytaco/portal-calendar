@@ -151,6 +151,20 @@
     <div id="choreMsg" class="msgline"></div>
   </div>
 
+  <div class="card" data-tab="chores">
+    <strong>Rewards</strong>
+    <div style="font-size:13px;color:#737983;margin:6px 0 10px;">Things to spend stars on. Tapping 🎁 next to a name on the board asks for one; the stars are held until you say yes or no. The weekly goal isn't affected.</div>
+    <div id="rwRequests"></div>
+    <div id="rwBalances" style="font-size:14px;margin:8px 0;"></div>
+    <div id="rwBox"></div>
+    <div class="row2" style="margin-top:10px;">
+      <input type="text" id="rwTitle" aria-label="Reward" placeholder="e.g. Pick the film" autocomplete="off" style="margin:0;flex:1;min-width:0;">
+      <input type="number" id="rwCost" aria-label="Cost in stars" placeholder="⭐" min="1" max="999" style="margin:0;flex:none;width:76px;">
+      <button style="flex:none;" onclick="addReward()">Add</button>
+    </div>
+    <div id="rwMsg" class="msgline"></div>
+  </div>
+
   <div class="card" data-tab="routines">
     <strong>Routines</strong>
     <div style="font-size:13px;color:#737983;margin:6px 0 10px;">Get-ready checklists for the kids — pack homework, lunch, brush teeth. They tick each one off on the board; everything resets the next morning. No stars, just a tidy list. Turn the board tab on under <strong>Settings → Board tabs</strong>.</div>
@@ -1369,7 +1383,40 @@ function toggleChoreMember(id){
   renderChores();
 }
 
+// ----- rewards -----
+function renderRewards(st){
+  const who = id => (st.members.find(m => m.id === id) || {name:'Someone'}).name;
+  const btn = (label, body, cls) => `<button class="${cls}" style="flex:none;padding:8px 14px;" onclick='rewardAct(${esc(JSON.stringify(body))})'>${label}</button>`;
+  document.getElementById('rwRequests').innerHTML = st.requests.filter(q => q.status === 'pending').map(q => `
+    <div class="cal-row"><span style="font-size:20px;">${esc(q.icon)}</span>
+      <div class="grow"><div class="cal-name">${esc(who(q.memberId))} wants: ${esc(q.title)}</div><div class="cal-url">${q.cost} ⭐</div></div>
+      ${btn('No', {action:'decide', requestId:q.id, ok:false}, 'ghost')}${btn('Yes', {action:'decide', requestId:q.id, ok:true}, '')}
+    </div>`).join('');
+  document.getElementById('rwBalances').textContent = st.rewards.length && st.members.length
+    ? 'To spend: ' + st.members.map(m => `${m.name} ${st.balances[m.id] || 0} ⭐`).join(' · ') : '';
+  document.getElementById('rwBox').innerHTML = [...st.rewards].sort((a, b) => a.cost - b.cost).map(r => `
+    <div class="cal-row"><span style="font-size:20px;">${esc(r.icon)}</span>
+      <div class="grow"><div class="cal-name">${esc(r.title)}</div><div class="cal-url">${r.cost} ⭐</div></div>
+      <button class="del" aria-label="Remove ${esc(r.title)}" onclick='rewardAct(${esc(JSON.stringify({action:'deleteReward', rewardId:r.id}))})'>✕</button>
+    </div>`).join('') || '<div class="empty">No rewards yet</div>';
+}
+async function rewardAct(action){
+  try {
+    const r = await fetch('/api/rewards', action && {method:'POST', body: JSON.stringify(action)});
+    const body = await r.json();
+    if (!r.ok) throw new Error(body.error || 'failed');
+    renderRewards(body); show('rwMsg', '', true);
+    return true;
+  } catch(e){ show('rwMsg', e.message, false); }
+}
+async function addReward(){
+  const title = document.getElementById('rwTitle'), cost = document.getElementById('rwCost');
+  if (!title.value.trim() || !(+cost.value > 0)) return show('rwMsg', 'Enter a reward and how many stars it costs', false);
+  if (await rewardAct({action:'addReward', title: title.value, cost: Math.round(+cost.value)})) title.value = cost.value = '';
+}
+
 async function loadChores(){
+  rewardAct();
   try {
     choreStatus = await (await fetch('/api/chores')).json();
     renderChores(); renderDayChips(); renderChoreBank(); renderChoreSchedule();
