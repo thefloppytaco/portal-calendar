@@ -567,6 +567,8 @@ class BoardController(private val baseCtx: Context) {
     // ------------------------------------------------------ chore composer
 
     private lateinit var choreOverlay: FrameLayout
+    private lateinit var choreTurnsRow: LinearLayout
+    private var choreTurns = ""
     private lateinit var choreTitleInput: EditText
     private lateinit var choreMemberRow: LinearLayout
     private lateinit var choreBankRow: LinearLayout
@@ -597,6 +599,7 @@ class BoardController(private val baseCtx: Context) {
         choreSelectedIds.clear()
         members.firstOrNull()?.let { choreSelectedIds.add(it.id) }
         choreOneTime = false
+        choreTurns = ""
         choreDate = Calendar.getInstance()
         choreDays.clear(); choreDays.addAll(1..7)
         choreMsg.text = ""
@@ -656,6 +659,11 @@ class BoardController(private val baseCtx: Context) {
         choreRepeatBtn.setTextColor(if (!choreOneTime) Color.WHITE else INK)
         choreOnceBtn.background = rounded(if (choreOneTime) ACCENT else PILL, 18)
         choreOnceBtn.setTextColor(if (choreOneTime) Color.WHITE else INK)
+        choreTurnsRow.visibility = if (!choreOneTime && choreSelectedIds.size > 1) View.VISIBLE else View.GONE
+        for (i in 0 until choreTurnsRow.childCount) (choreTurnsRow.getChildAt(i) as TextView).let {
+            it.background = rounded(if (it.tag == choreTurns) ACCENT else PILL, 18)
+            it.setTextColor(if (it.tag == choreTurns) Color.WHITE else INK)
+        }
         choreDaysRow.visibility = if (choreOneTime) View.GONE else View.VISIBLE
         choreDateRow.visibility = if (choreOneTime) View.VISIBLE else View.GONE
         choreDateLabel.text = SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(choreDate.time)
@@ -738,6 +746,20 @@ class BoardController(private val baseCtx: Context) {
         whoRow.addView(choreOnceBtn)
         card.addView(whoRow, lpMatchWrap(bottom = dp(10)))
 
+        // Several people: one each, or a single chore that rotates ------------
+        choreTurnsRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        for ((mode, label) in listOf("" to "Everyone does it", ChoreTurns.EACH_TIME to "🔄 Turns, each time",
+                                     ChoreTurns.EACH_WEEK to "🔄 Turns, weekly")) {
+            choreTurnsRow.addView(TextView(ctx).apply {
+                text = label
+                textSize = 14f
+                tag = mode
+                setPadding(dp(14), dp(7), dp(14), dp(7))
+                setOnClickListener { choreTurns = mode; refreshChoreOverlay() }
+            }, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(6) })
+        }
+        card.addView(choreTurnsRow, lpMatchWrap(bottom = dp(10)))
+
         // Weekday chips (repeating) ------------------------------------------
         choreDaysRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         val chips = ArrayList<TextView>()
@@ -815,7 +837,8 @@ class BoardController(private val baseCtx: Context) {
                 .put("action", "addChore")
                 .put("title", title)
                 .put("icon", choreIcon)
-                .put("memberIds", org.json.JSONArray(choreSelectedIds.toList()))
+                .put("memberIds", org.json.JSONArray(Members.all(ctx).map { it.id }.filter { it in choreSelectedIds }))
+                .put("turns", choreTurns)
             if (choreOneTime) {
                 action.put("oneTime", true)
                 action.put("date", SimpleDateFormat("yyyy-MM-dd", Locale.US).format(choreDate.time))

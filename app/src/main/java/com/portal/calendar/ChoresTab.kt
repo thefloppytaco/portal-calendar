@@ -185,8 +185,10 @@ class ChoresTab(
                     maxLines = 2
                     ellipsize = TextUtils.TruncateAt.END
                 }, LinearLayout.LayoutParams(0, WRAP, 1f))
-                if (c.optBoolean("oneTime")) card.addView(TextView(ctx).apply {
-                    text = "1×"
+                val shared = c.has("turnIds")
+                if (shared || c.optBoolean("oneTime")) card.addView(TextView(ctx).apply {
+                    text = if (shared) "🔄" else "1×"
+                    if (shared) contentDescription = "Takes turns"
                     textSize = 12f
                     setTextColor(if (done) Color.WHITE else MUTED)
                     setPadding(0, 0, dp(8), 0)
@@ -198,7 +200,8 @@ class ChoresTab(
                     typeface = Typeface.DEFAULT_BOLD
                 })
                 card.setOnLongClickListener {
-                    onRemoveChore(c.optString("id"), "${c.optString("icon")} ${c.optString("title")} ($name)")
+                    val who = if (shared) "everyone's turns" else name
+                    onRemoveChore(c.optString("id"), "${c.optString("icon")} ${c.optString("title")} ($who)")
                     true
                 }
                 card.setOnClickListener {

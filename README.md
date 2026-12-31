@@ -58,6 +58,8 @@ other in step over Wi-Fi — no account, no cloud.
 - Add chores on the board (`+ Add`, with a quick-pick bank that **learns your
   family's frequent chores**) or on the page; long-press a card to remove one.
 - Optional **per-kid PIN**: only that kid — or a parent — can check off their chores.
+- **Taking turns** — pick two or more people for a repeating chore and it can rotate
+  between them, each time or weekly.
 - **Celebrations** — every check-off pops a burst of stars/confetti from the card,
   with a bigger payoff when a kid reaches their weekly goal. Toggle it off in Settings.
 
