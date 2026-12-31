@@ -315,6 +315,8 @@ your Wi-Fi can open the setup page, including the export code with those credent
 turn on **Paired phones** (More → Phones and locks) to limit it to phones you have paired. Pages are
 plain HTTP unless you use the secure address below, so treat your home network accordingly. The
 optional usage-stats permission is used solely to detect the stock photo frame.
+To show whether a newer version is out, the app asks GitHub for the latest release at
+most twice a day, when the setup page or ⚙ Settings is opened. Nothing about you is sent.
 
 ## License
 

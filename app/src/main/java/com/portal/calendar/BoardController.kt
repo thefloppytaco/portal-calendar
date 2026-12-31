@@ -109,6 +109,7 @@ class BoardController(private val baseCtx: Context) {
     private lateinit var settingsOverlay: FrameLayout
     private lateinit var overlayQr: ImageView
     private lateinit var overlayUrl: TextView
+    private lateinit var overlayVersion: TextView
     private lateinit var detailOverlay: FrameLayout
     private lateinit var detailTitle: TextView
     private lateinit var detailBody: TextView
@@ -2098,6 +2099,12 @@ class BoardController(private val baseCtx: Context) {
         })
         buttons.addView(navButton("Close") { settingsOverlay.visibility = View.GONE })
         card.addView(buttons, lpMatchWrap(top = dp(14)))
+        overlayVersion = TextView(ctx).apply {
+            textSize = 13f
+            setTextColor(MUTED)
+            gravity = Gravity.CENTER
+        }
+        card.addView(overlayVersion, lpMatchWrap(top = dp(10)))
 
         scrim.addView(overlayScroll(card), FrameLayout.LayoutParams(dp(440), WRAP, Gravity.CENTER))
         return scrim
@@ -2461,6 +2468,11 @@ class BoardController(private val baseCtx: Context) {
     }
 
     private fun showSettingsOverlay() {
+        overlayVersion.text = AppVersion.line(ctx)
+        Thread {
+            AppVersion.refresh()
+            handler.post { overlayVersion.text = AppVersion.line(ctx) }
+        }.start()
         settingsOverlay.visibility = View.VISIBLE
         refreshSetupCodes()
     }

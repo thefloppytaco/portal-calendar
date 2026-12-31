@@ -32,6 +32,7 @@ const PAGES = {
   Portals: ['Other Portals', 'Keep more than one Portal in step, or move to a new one.', () => loadSync()],
   AI: ['AI and voice', 'Optional. It uses your own free Google AI key, and powers the mic.', () => loadAi()],
   Menu: ['Menu', 'Choose what the menu shows. Every phone and computer keeps its own choice.'],
+  Version: ['Version', 'What this Portal runs, and the latest release.', () => loadVersion()],
   Help: ['Help', 'Tap ? on any screen for help with just that screen.'],
 };
 const MAIN = {Today: today, Calendar: calendar, Shopping: shopping, Kids: kids, More: more};
@@ -142,7 +143,7 @@ function enter() {
   closeSheet(); window.scrollTo(0, 0);
   if (p !== 'Event' && evEditing) editEvent(null);
   if (menu.includes(p)) tab = p;
-  else if (['More', 'Alarms', 'People', 'Calendars', 'Screen', 'Tabs', 'Lock', 'Backup', 'Portals', 'AI', 'Menu', 'Help'].includes(p)) tab = 'More';
+  else if (['More', 'Alarms', 'People', 'Calendars', 'Screen', 'Tabs', 'Lock', 'Backup', 'Portals', 'AI', 'Version', 'Menu', 'Help'].includes(p)) tab = 'More';
   document.querySelectorAll('[data-page]').forEach(c => { c.hidden = c.dataset.page !== p; });
   draw();
   if (PAGES[p]?.[2]) PAGES[p][2]();
@@ -399,6 +400,7 @@ function more() {
   return ['More', '', '<div class="cols">' + (hidden.length ? group('Not in your menu', hidden.map(n => [n, ''])) : '') +
     (plan.length ? group('Plan', plan) : '') +
     group('Settings', [['Alarms', el('alarmToggle').checked ? 'On' : 'Off'], ['People', 'Names, colours and PINs'], ['Calendars', cals ? `${cals} calendar${cals === 1 ? '' : 's'}, and two-way sync` : 'Add your first calendar'], ['Screen', 'Theme, size, weather, idle screen'], ['Tabs', 'What the Portal shows'], ['Lock', 'Paired phones and kid lock'], ['Backup', 'Google Drive, or a file'], ['Portals', 'Sync, or move to a new one'], ['AI', ready ? 'On' : 'Off. The mic needs this']]) +
+    group('About', [['Version', !version ? 'What this Portal runs' : version.compared < 0 ? `${version.version}, and ${version.latest} is out` : version.version]]) +
     group('This device', [['Menu', menu.join(', ')], ['Help', 'How everything works, with examples']]) + '</div>'];
 }
 const menuEditor = () => { const now = picked(), side = SIDE.matches; return `<div class="card"><h2>${side ? 'Tick what the menu shows. The rest is under More.' : 'Pick up to 4. The rest is under More.'}</h2>${CHOICES.map(n => { const on = now.includes(n), full = !side && !on && now.length >= 4;

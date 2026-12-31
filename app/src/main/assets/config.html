@@ -767,6 +767,10 @@
     <div id="gMsg" class="msgline"></div>
   </div>
 
+  <div class="card" data-page="Version" hidden>
+    <strong>Version</strong>
+    <div id="verBox" style="font-size:15px;line-height:1.6;margin-top:6px;">Checking…</div>
+  </div>
   <button class="ghost" data-page="Help" hidden onclick="showWizard()">Run the setup guide again</button>
 
   <div class="card" data-page="Calendars" hidden>
@@ -2894,6 +2898,24 @@ async function bkUndoRestore(){
   catch(e){ show('bkRestoreMsg', e.message, false); }
 }
 
+// ----- version -----
+let version = null;
+async function loadVersion(){
+  const box = document.getElementById('verBox');
+  try {
+    const r = await fetch('/api/version'), v = await r.json();
+    if (!r.ok) throw new Error(v.error || 'failed');
+    version = v;
+    const on = t => new Date(t).toLocaleDateString([], {day:'numeric', month:'short', year:'numeric'});
+    const news = !v.latest ? 'Couldn’t check for a newer one. Is the Portal online?'
+      : v.compared < 0 ? `<strong>Version ${esc(v.latest)} is out.</strong> <a href="${esc(v.url)}" target="_blank" rel="noopener">See what’s new and update</a>`
+      : v.compared === 0 ? 'You have the latest release.' : 'Yours is newer than the latest release.';
+    box.innerHTML = `On this Portal: <strong>${esc(v.version)}</strong>, installed ${on(v.installedAt)}<br>` +
+      (v.latest ? `Latest release: <strong>${esc(v.latest)}</strong>, from ${on(v.published)}<br>` : '') + news +
+      (v.official ? '' : '<br>This is a separate build. A release installs next to it and doesn’t update it.');
+  } catch(e){ box.textContent = e.message; }
+}
+
 // ----- backup / clone -----
 async function exportConfig(){
   show('cfgMsg', 'Exporting…', true);
@@ -2919,7 +2941,7 @@ async function importConfig(){
 /** Everything the settings pages show. app.js calls this once it has loaded. */
 function loadAll(){
   [load, loadSaver, loadPairing, loadBackup, loadEffects, timerAct, loadAlarm, loadFeatures, loadSync,
-    loadWriters, loadScale, loadWx, loadPin, loadLayout, loadAi].forEach(f => f());
+    loadWriters, loadScale, loadVersion, loadWx, loadPin, loadLayout, loadAi].forEach(f => f());
 }
 </script>
 <nav id="bar" aria-label="Main"></nav>
