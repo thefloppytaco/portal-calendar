@@ -47,7 +47,7 @@ object FamilySync {
     private val SHARED_FILES = listOf(
         "members.json", "lists.json", "chores.json", "chore_done.json",
         "star_goals.json", "chore_history.json", "mealplan.json", "recipes.json",
-        "routines.json", "routine_done.json")
+        "routines.json", "routine_done.json", Birthdays.FILE)
 
     /** Prefs that must survive a full-mirror import — sync identity + this device's physical traits. */
     private val LOCAL_PREFS = setOf(
@@ -204,12 +204,17 @@ object FamilySync {
         val txt = httpGet("$base/api/family") ?: return
         val obj = JSONObject(txt)
         var changed = false
+        var birthdays = false
         for (name in SHARED_FILES) {
             if (!obj.has(name)) continue
             val incoming = obj.getString(name)
             val cur = File(ctx.filesDir, name).let { if (it.exists()) it.readText() else "" }
-            if (incoming != cur) { Data.writeRaw(ctx, name, incoming); changed = true }
+            if (incoming != cur) {
+                Data.writeRaw(ctx, name, incoming); changed = true
+                if (name == Birthdays.FILE) birthdays = true
+            }
         }
+        if (birthdays) App.instance.notifyConfigChanged() // they are calendar events, so re-sync those too
         if (changed) App.instance.onMain { App.instance.notifyDataChanged() }
     }
 

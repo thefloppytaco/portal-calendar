@@ -250,6 +250,25 @@
     <div id="memMsg" class="msgline"></div>
   </div>
 
+  <div class="card" data-tab="family">
+    <strong>Birthdays</strong>
+    <div style="font-size:13px;color:#737983;margin:6px 0 10px;">Shown on the calendar every year, with a countdown on the board for the last 30 days.</div>
+    <div id="bdBox"></div>
+    <label for="bdName">Name</label>
+    <input type="text" id="bdName" placeholder="e.g. Grandma" autocomplete="off">
+    <div class="row2">
+      <div style="flex:1;">
+        <label for="bdDate">Date of birth</label>
+        <input type="date" id="bdDate">
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:14px;color:#333a45;margin-top:14px;white-space:nowrap;">
+        <input type="checkbox" id="bdAge" checked style="width:20px;height:20px;flex:none;"> Show age
+      </label>
+    </div>
+    <button style="width:100%;" onclick="addBirthday()">Add birthday</button>
+    <div id="bdMsg" class="msgline"></div>
+  </div>
+
   <div class="card" data-tab="calendar">
     <strong>Add an event</strong>
     <div id="eventOff" style="color:#737983;font-size:14px;margin-top:8px;">
@@ -1181,7 +1200,7 @@ function showTab(name){
   document.querySelectorAll('[data-tabbtn]').forEach(b =>
     b.className = b.dataset.tabbtn === name ? '' : 'ghost');
   if (name === 'lists') loadListsP();
-  if (name === 'family') loadMembers();
+  if (name === 'family') { loadMembers(); birthdayAct(); }
   if (name === 'chores') loadChores();
   if (name === 'routines') loadRoutines();
   if (name === 'meals') loadMeals();
@@ -1367,6 +1386,27 @@ function toggleChoreMember(id){
   choreSelMembers = choreSelMembers.includes(id)
     ? choreSelMembers.filter(x => x !== id) : [...choreSelMembers, id];
   renderChores();
+}
+
+// ----- birthdays -----
+async function birthdayAct(action){
+  try {
+    const r = await fetch('/api/birthdays', action && {method:'POST', body: JSON.stringify(action)});
+    const body = await r.json();
+    if (!r.ok) throw new Error(body.error || 'failed');
+    document.getElementById('bdBox').innerHTML = body.map(b => `<div class="cal-row">
+      <span style="font-size:20px;">🎂</span>
+      <div class="grow"><div class="cal-name">${esc(b.name)}</div><div class="cal-url">${esc(b.countdown)}</div></div>
+      <button class="del" aria-label="Remove ${esc(b.name)}" onclick="birthdayAct({action:'delete', id:'${b.id}'})">✕</button></div>`).join('');
+    show('bdMsg', '', true);
+    return true;
+  } catch(e){ show('bdMsg', e.message, false); }
+}
+async function addBirthday(){
+  const name = document.getElementById('bdName'), date = document.getElementById('bdDate');
+  if (await birthdayAct({action:'add', name: name.value, date: date.value, showAge: document.getElementById('bdAge').checked})) {
+    name.value = date.value = '';
+  }
 }
 
 async function loadChores(){

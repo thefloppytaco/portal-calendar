@@ -68,6 +68,13 @@ class ConfigServer(
             Members.save(ctx, readBody(s))
             json(Members.publicJson(ctx))
         }
+        s.uri == "/api/birthdays" && s.method == Method.GET ->
+            json(Birthdays.json(ctx))
+        s.uri == "/api/birthdays" && s.method == Method.POST -> {
+            val out = Birthdays.mutate(ctx, org.json.JSONObject(readBody(s)))
+            onConfigChanged() // puts it on the calendar
+            json(out)
+        }
         s.uri == "/api/lists" && s.method == Method.GET ->
             json(FamilyLists.json(ctx))
         s.uri == "/api/lists" && s.method == Method.POST ->

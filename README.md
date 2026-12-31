@@ -47,6 +47,8 @@ other in step over Wi-Fi — no account, no cloud.
   with your own OAuth client), so changes sync to everyone's phones natively. (Remove
   shows only for events on a connected account; a deleted event stays hidden on the
   board even while a slow secret-iCal feed catches up.)
+- **Birthdays** — add them once on the setup page; they show every year with the age, and
+  the board counts down the last 30 days.
 - **Weather** — free Open-Meteo forecasts: current conditions in the sidebar, daily
   highs in the week header, an hour-accurate forecast on each event.
 

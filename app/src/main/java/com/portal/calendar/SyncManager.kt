@@ -58,6 +58,7 @@ class SyncManager(private val ctx: Context, private val store: ConfigStore) {
                     problems.add("${feed.name}: unreadable feed (${e.javaClass.simpleName})")
                 }
             }
+            all.addAll(Birthdays.events(ctx))
             all.sortBy { it.start }
             main.post { onDone(all, problems) }
         }
