@@ -1,6 +1,7 @@
 package com.portal.calendar
 
 import android.content.Context
+import android.text.format.DateFormat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -13,7 +14,8 @@ import java.util.UUID
  * Kids' get-ready checklists ("routines") — the same shape as [Chores] but
  * without the star economy: a routine item is a thing to tick off as part of a
  * daily routine (pack homework, brush teeth, lunchbox in the bag), grouped by a
- * time-of-day [section] (morning / afternoon / evening / anytime) so a column
+ * time-of-day [section] (morning / afternoon / evening / anytime, or "fixed" with
+ * its own start and end as "HH:mm") so a column
  * reads like a real morning list. An item belongs to a member ("" = anyone) and
  * repeats on chosen weekdays (1=Sun … 7=Sat) or is a one-time reminder.
  *
@@ -32,7 +34,33 @@ object Routines {
 
     /** Display order + default icon for the time-of-day sections. */
     val SECTIONS = listOf(
-        "morning" to "☀️", "afternoon" to "🌤️", "evening" to "🌙", "anytime" to "🔁")
+        "morning" to "☀️", "afternoon" to "🌤️", "evening" to "🌙", FIXED to "🕒", "anytime" to "🔁")
+
+    /** The section for items with their own start and end time. */
+    const val FIXED = "fixed"
+
+    fun sectionName(section: String) =
+        if (section == FIXED) "Fixed time" else section.replaceFirstChar { it.uppercase() }
+
+    /** "16:00 – 17:00" the way this Portal writes times; empty unless the item has a fixed time. */
+    fun timeRange(ctx: Context, item: JSONObject): String =
+        if (item.optString("section") != FIXED) ""
+        else clock(ctx, item.optString("start")) + " – " + clock(ctx, item.optString("end"))
+
+    fun clock(ctx: Context, hhmm: String): String {
+        val m = EventAlarmPlan.minutes(hhmm) ?: return ""
+        return DateFormat.getTimeFormat(ctx).format(Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, m / 60); set(Calendar.MINUTE, m % 60)
+        }.time)
+    }
+
+    /** Throws unless both are times and [end] is later the same day. */
+    fun checkRange(start: String, end: String) {
+        val from = EventAlarmPlan.minutes(start)
+        val to = EventAlarmPlan.minutes(end)
+        require(from != null && to != null) { "pick a start and an end time" }
+        require(to > from) { "the end time must be after the start time" }
+    }
 
     private fun dayFmt() = SimpleDateFormat("yyyy-MM-dd", Locale.US)
 
@@ -83,6 +111,7 @@ object Routines {
                 else listOf(action.optString("memberId"))
                 val section = action.optString("section")
                     .takeIf { s -> SECTIONS.any { it.first == s } } ?: "morning"
+                if (section == FIXED) checkRange(action.optString("start"), action.optString("end"))
                 Data.mutate(ctx, FILE) { arr ->
                     for (mid in targets) {
                         val item = JSONObject()
@@ -91,6 +120,7 @@ object Routines {
                             .put("memberId", mid)
                             .put("section", section)
                             .put("icon", action.optString("icon").ifEmpty { "✅" })
+                        if (section == FIXED) item.put("start", action.getString("start")).put("end", action.getString("end"))
                         if (action.optBoolean("oneTime", false)) {
                             item.put("oneTime", true)
                             item.put("date", action.optString("date").ifEmpty { dayFmt().format(Date()) })

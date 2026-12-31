@@ -190,16 +190,24 @@
       <div id="rtMembers" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;"></div>
       <div class="row2">
         <label style="flex:none;">When</label>
-        <select id="rtSection" style="margin:0;">
+        <select id="rtSection" style="margin:0;" onchange="renderRoutineSchedule()">
           <option value="morning">☀️ Morning</option>
           <option value="afternoon">🌤️ Afternoon</option>
           <option value="evening">🌙 Evening</option>
+          <option value="fixed">🕒 Fixed time</option>
           <option value="anytime">🔁 Anytime</option>
         </select>
         <select id="rtMode" style="margin:0;" onchange="renderRoutineSchedule()">
           <option value="repeat">Repeats</option>
           <option value="once">One time</option>
         </select>
+      </div>
+      <div id="rtTimes" style="display:none;">
+        <div class="row2">
+          <label style="flex:none;">From</label><input type="time" id="rtStart" aria-label="Start time" style="margin:0;">
+          <label style="flex:none;">to</label><input type="time" id="rtEnd" aria-label="End time" style="margin:0;">
+        </div>
+        <div style="font-size:13px;color:#737983;margin:6px 0;">Rings at the start time, if routine alarms are on.</div>
       </div>
       <div id="rtDays" style="display:flex;gap:6px;margin:6px 0 12px;"></div>
       <input type="date" id="rtDate" style="display:none;">
@@ -1156,7 +1164,7 @@ function drawAlarmTimes(){
       ['Start', 'End'].map(e => `<input type="time" value="${esc(own[p + e] ?? alarmTimes[p + e])}" aria-label="${p} ${e === 'Start' ? 'start' : 'done by'}"
         onchange="setAlarmTime(${alarmDay}, '${p + e}', this.value)">`).join('')).join('');
   const day = alarmDay && dayWord(alarmDay, 'long');
-  el('alarmDayNote').innerHTML = !alarmDay ? 'Pick a day to give it different times. Days with their own have a dot.'
+  el('alarmDayNote').innerHTML = !alarmDay ? 'Pick a day to give it different times. Days with their own have a dot. Fixed-time routines ring at their own start.'
     : alarmTimes.byDay[alarmDay] ? `${day} has its own times. Clear one for no alarm. <button class="ghost" style="padding:6px 12px;margin-top:6px;" onclick="setAlarm({byDay: {${alarmDay}: null}})">Use every day’s times</button>`
     : `${day} uses every day’s times. Change one here and only ${day} changes.`;
 }
@@ -1882,7 +1890,9 @@ const ROUTINE_BANK = [
   ['💧','Fill water bottle'],['👟','Shoes on'],['🧥','Grab a coat'],
   ['🦷','Brush teeth'],['🛏️','Make the bed'],['👕','Get dressed'],
   ['🍎','Eat breakfast'],['📱','Charge devices'],['🌙','Pajamas on']];
-const SECTION_ICON = {morning:'☀️', afternoon:'🌤️', evening:'🌙', anytime:'🔁'};
+const SECTION_ICON = {morning:'☀️', afternoon:'🌤️', evening:'🌙', fixed:'🕒', anytime:'🔁'};
+const clock = t => new Date('2000-01-01T' + t).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+const routineTime = c => c.section === 'fixed' ? clock(c.start) + ' – ' + clock(c.end) : '';
 
 function renderRoutineBank(){
   document.getElementById('routineBank').innerHTML = ROUTINE_BANK.map(([icon, title]) =>
@@ -1896,6 +1906,7 @@ function pickRoutineBank(icon, title){
 
 function renderRoutineSchedule(){
   const once = document.getElementById('rtMode').value === 'once';
+  document.getElementById('rtTimes').style.display = document.getElementById('rtSection').value === 'fixed' ? '' : 'none';
   document.getElementById('rtDays').style.display = once ? 'none' : 'flex';
   const d = document.getElementById('rtDate');
   d.style.display = once ? '' : 'none';
@@ -1932,7 +1943,7 @@ function renderRoutines(){
       <span style="font-size:20px;">${esc(c.icon || '✅')}</span>
       <div class="grow">
         <div class="cal-name">${esc(c.title)}</div>
-        <div class="cal-url">${sec} ${esc(routineMemberName(c.memberId))} · ${esc(days)}</div>
+        <div class="cal-url">${sec} ${routineTime(c) ? esc(routineTime(c)) + ' · ' : ''}${esc(routineMemberName(c.memberId))} · ${esc(days)}</div>
       </div>
       <button class="del" onclick="routineAct({action:'deleteItem',itemId:'${esc(c.id)}'})">✕</button>
     </div>`;
@@ -1979,6 +1990,12 @@ function addRoutine(){
     icon: document.getElementById('rtIcon').value,
     section: document.getElementById('rtSection').value,
     memberIds: routineSelMembers};
+  if (action.section === 'fixed') {
+    action.start = document.getElementById('rtStart').value;
+    action.end = document.getElementById('rtEnd').value;
+    if (!action.start || !action.end) return show('routineMsg', 'Pick a start and an end time', false);
+    if (action.end <= action.start) return show('routineMsg', 'The end time must be after the start time', false);
+  }
   if (once) {
     action.oneTime = true;
     action.date = document.getElementById('rtDate').value;
