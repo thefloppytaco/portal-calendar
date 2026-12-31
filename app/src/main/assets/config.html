@@ -448,7 +448,7 @@
     </div>
     <div class="row2">
       <button class="ghost" onclick="postAlarm({action:'test'})">Test alarm</button>
-      <button class="ghost" onclick="postAlarm({action:'snooze'})">Snooze</button>
+      <button class="ghost" id="alarmSnoozeNow" onclick="postAlarm({action:'snooze'})">Snooze</button>
       <button class="ghost" onclick="postAlarm({action:'stop'})">Stop</button>
     </div>
     <div id="alarmMsg" class="msgline"></div>
@@ -967,10 +967,17 @@ async function toggleEffects(){
   } catch(e){ t.checked = !t.checked; msg(e.message, false); }
 }
 
+// Browsers save a time after each typed digit; redrawing the field then would cut the typing short.
+function typingTime(boxId){
+  const a = document.activeElement;
+  return !!a && a.type === 'time' && document.getElementById(boxId).contains(a);
+}
+
 function applyAlarm(st){
   document.getElementById('alarmToggle').checked = st.enabled;
   document.getElementById('alarmPerm').style.display = st.needsPermission ? 'block' : 'none';
   document.getElementById('alarmOpts').style.display = st.enabled ? 'block' : 'none';
+  document.getElementById('alarmSnoozeNow').style.display = st.enabled ? '' : 'none';
   const s = st.settings, el = id => document.getElementById(id);
   el('alarmMax').value = String(s.maxMinutes);
   const boxes = (list, key) => list.map(x =>
@@ -987,7 +994,7 @@ function applyAlarm(st){
   el('alarmChoresNote').textContent = s.choresTab ? 'Set the times under each chore in the Chores tab.' : 'The Chores tab is off, so these stay quiet.';
   el('alarmRoutinesNote').textContent = s.routinesTab ? '' : 'The Routines tab is off, so these stay quiet.';
   el('alarmTimes').style.display = s.routines ? 'grid' : 'none';
-  el('alarmTimes').innerHTML = '<span></span><span>Start</span><span>Done by</span>' +
+  if (!typingTime('alarmTimes')) el('alarmTimes').innerHTML = '<span></span><span>Start</span><span>Done by</span>' +
     ['morning', 'afternoon', 'evening'].map(p => `<span>${p[0].toUpperCase() + p.slice(1)}</span>` +
       ['Start', 'End'].map(e => `<input type="time" value="${esc(s[p + e])}" aria-label="${p} ${e === 'Start' ? 'start' : 'done by'}"
         onchange="setAlarm({'${p + e}': this.value})">`).join('')).join('');
@@ -1024,6 +1031,7 @@ async function postAlarm(body){
       body.action === 'permission' ? 'Now switch it on, on the Portal' :
       body.settings ? 'Saved' : st.enabled ? 'Event alarm on' : 'Event alarm off', true);
     if (body.enabled) setTimeout(loadAlarm, 3000); // the first sync fills in "Next"
+    if (body.action === 'snooze') setTimeout(loadAlarm, 500); // as in setAlarm
   } catch(e){ show('alarmMsg', e.message, false); loadAlarm(); }
 }
 
@@ -1470,7 +1478,7 @@ function renderChores(){
 
   // Chore list
   const dayNames = ['','Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-  document.getElementById('choreBox').innerHTML = (st.chores || []).map(c => {
+  if (!typingTime('choreBox')) document.getElementById('choreBox').innerHTML = (st.chores || []).map(c => {
     const days = c.oneTime ? ('One time · ' + (c.date || ''))
       : (c.days || []).length === 7 ? 'Every day'
       : (c.days || []).map(d => dayNames[d]).join(' ');
