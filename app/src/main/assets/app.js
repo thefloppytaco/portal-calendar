@@ -45,7 +45,7 @@ const TIPS = {
   Kids: ['Chores earn stars. Routines are daily habits and earn none.', 'Tick things off here or on the Portal, whichever is nearer.', 'Tap Rewards to set what stars can buy.'],
   More: ['Everything else lives here, including all settings.', 'Choose what the menu shows under Menu.'],
   Chores: ['Pick two or more people to make them take turns.', 'Start rings when it is time to begin. Done by rings only if it is not ticked off.', 'Chore alarms also need to be on under More, Alarms.'],
-  Routines: ['Morning, afternoon and evening each reset every day.', 'Routines only show on the Portal if their tab is on, under More, Portal tabs.'],
+  Routines: ['Morning, afternoon and evening each reset every day.', 'Fixed time gives an item its own start and end, and rings at the start.', 'Routines only show on the Portal if their tab is on, under More, Portal tabs.'],
   Meals: ['Type a dish and press Enter.', 'Use the exact name of a recipe to link it.'],
   Alarms: ['If nothing rings, check that the calendar is ticked under Calendars.', 'All-day events never ring.', 'Test alarm rings the Portal at its real volume.'],
 };
@@ -386,7 +386,7 @@ function kids() {
         <span class="what"><b style="font-size:19px">${esc(m.name)}</b><small>${rewards.rewards.length ? `${rewards.balances[m.id] || 0} stars to spend` : 'This week'}</small></span><span style="text-align:right"><b style="font-size:19px">${stars} / ${goal}</b><span class="note">stars</span></span></div>
         <div class="meter"><div style="background:${esc(m.color)};width:${Math.min(100, stars / goal * 100)}%"></div></div>
         ${mine.map(c => tickRow(choreStatus.doneToday.includes(c.id), `${c.icon || '⭐'} ${c.title}`, '', `tick('chores', '${esc(c.id)}')`)).join('')}
-        ${habits.map(c => tickRow(routineStatus.doneToday.includes(c.id), `${c.icon || '✅'} ${c.title}`, c.section === 'anytime' ? '' : c.section, `tick('routines', '${esc(c.id)}')`)).join('')}
+        ${habits.map(c => tickRow(routineStatus.doneToday.includes(c.id), `${c.icon || '✅'} ${c.title}`, c.section === 'anytime' ? '' : routineTime(c) || c.section, `tick('routines', '${esc(c.id)}')`)).join('')}
         ${mine.length + habits.length ? '' : '<div class="note" style="margin-top:8px">Nothing to do today</div>'}</div>`; }).join('') || '<div class="card empty">Add your family first, under More, People.</div>'}</div>
     <div class="btnrow">${['Chores', 'Routines', 'Rewards'].map(n => `<button class="ghost" style="padding:12px 6px" onclick="go('${n}')">${n}</button>`).join('')}</div>`];
 }

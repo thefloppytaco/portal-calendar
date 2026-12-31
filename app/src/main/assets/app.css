@@ -164,3 +164,9 @@ h2.date { margin: 16px 0 8px; }
   .week .card .dot { width: 100%; height: 4px; border-radius: 2px; }
   .week .card .what { font-size: 15px; }
 }
+@media (max-width: 480px) { /* room for "Fixed time" and whole times */
+  .row2:has(> #rtSection) { flex-wrap: wrap; }
+  #rtSection { flex: 1 1 150px; } #rtMode { flex: 1 1 110px; }
+  #rtSection, #rtMode { padding-left: 10px; padding-right: 28px; background-position: right 8px center; }
+  #rtTimes .row2 { gap: 8px; } #rtTimes input { padding: 6px; }
+}
