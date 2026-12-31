@@ -164,7 +164,7 @@
     <div id="rwBox"></div>
     <div class="row2" style="margin-top:10px;">
       <input type="text" id="rwTitle" aria-label="Reward" placeholder="e.g. Pick the film" autocomplete="off" style="margin:0;flex:1;min-width:0;">
-      <input type="number" id="rwCost" aria-label="Cost in stars" placeholder="⭐" min="1" max="999" style="margin:0;flex:none;width:76px;">
+      <input type="number" id="rwCost" aria-label="Cost in stars" placeholder="Stars" min="1" max="999" style="margin:0;flex:none;width:92px;">
       <button style="flex:none;" onclick="addReward()">Add</button>
     </div>
     <div id="rwMsg" class="msgline"></div>
@@ -172,7 +172,7 @@
 
   <div class="card" data-page="Routines" hidden>
     <strong>Routines</strong>
-    <div style="font-size:13px;color:#737983;margin:6px 0 10px;">Get-ready checklists for the kids — pack homework, lunch, brush teeth. They tick each one off on the board; everything resets the next morning. No stars, just a tidy list. Turn the board tab on under <strong>Settings → Board tabs</strong>.</div>
+    <div style="font-size:13px;color:#737983;margin:6px 0 10px;">Get-ready checklists for the kids — pack homework, lunch, brush teeth. They tick each one off on the board; everything resets the next morning. No stars, just a tidy list. Turn the board tab on under <strong>More → Portal tabs</strong>.</div>
     <div id="routineBox" style="margin-top:8px;"></div>
     <div style="border-top:1px solid #efece4;margin-top:14px;padding-top:12px;">
       <strong style="font-size:14px;">Add an item</strong>
@@ -364,6 +364,7 @@
     <div class="row2">
       <input type="text" id="tmLabel" aria-label="What for" placeholder="e.g. Homework" autocomplete="off" maxlength="40" style="margin:0;flex:1;min-width:0;">
       <input type="number" id="tmMins" aria-label="Minutes" value="10" min="1" max="1440" style="margin:0;flex:none;width:76px;">
+      <span class="unit">min</span>
       <button style="flex:none;" onclick="timerAct({action:'start', label:document.getElementById('tmLabel').value, minutes:+document.getElementById('tmMins').value || 0})">Start</button>
     </div>
     <div id="tmMsg" class="msgline"></div>
@@ -382,7 +383,9 @@
   </div>
 
   <div class="card" data-page="Calendars" hidden>
+    <strong>Your calendars</strong>
     <div id="list"></div>
+    <button class="ghost" style="width:100%;margin-top:8px;" onclick="syncNow()">Sync the Portal now</button>
   </div>
 
   <div class="card" data-page="Calendars" hidden>
@@ -390,7 +393,7 @@
     <div style="font-size:13px;color:#737983;margin:6px 0 4px;">On Nextcloud, Radicale, Fastmail or another CalDAV server — or iCloud with an app-specific password? Connect the account under Two-way sync on this page and pick its calendars there; no link needed.</div>
     <label for="name">Person / calendar name</label>
     <input type="text" id="name" placeholder="e.g. Moshe" autocomplete="off">
-    <label for="url">Calendar link (Google secret address or Apple public link — how-to below)</label>
+    <label for="url">Calendar link (Google secret address or Apple public link; the steps are on this page)</label>
     <input type="url" id="url" placeholder="https://… or webcal://…" autocomplete="off">
     <div class="row2">
       <label for="color">Color</label>
@@ -488,7 +491,7 @@
       </label>
       <div style="font-weight:600;margin:16px 0 8px;">Calendars</div>
       <div id="alarmCals"></div>
-      <div style="margin:12px 0 6px;">Ring for events</div>
+      <div style="font-weight:600;margin:16px 0 8px;">Ring for events</div>
       <div id="alarmLeads" style="display:flex;flex-wrap:wrap;gap:4px 16px;"></div>
       <div style="margin:12px 0 10px;"><label style="display:inline;font-size:15px;color:#333a45;">Snooze for
         <select id="alarmSnooze" onchange="setAlarm({snoozeMinutes: +this.value})" style="margin:0 0 0 6px;width:auto;">
@@ -550,7 +553,7 @@
   </div>
 
   <div class="card" data-page="Tabs" hidden>
-    <strong>Board tabs</strong>
+    <strong>Portal tabs</strong>
     <div style="font-size:13px;color:#737983;margin:6px 0 10px;">Switch off what your family doesn't use — the tab disappears from the Portal.</div>
     <div id="featRow" style="display:flex;flex-direction:column;gap:10px;">
       <label style="display:flex;align-items:center;gap:10px;font-size:15px;"><input type="checkbox" id="featChores" onchange="setFeatures()" style="width:20px;height:20px;flex:none;"> Chores &amp; stars</label>
@@ -606,8 +609,8 @@
     <strong>Display size <span id="scaleVal" style="color:#f0584c;"></span></strong>
     <input type="range" id="scaleSlider" min="70" max="160" step="5"
            style="width:100%;margin-top:12px;accent-color:#f0584c;">
-    <div style="display:flex;justify-content:space-between;font-size:12px;color:#9aa0a8;">
-      <span>70%</span><span>100%</span><span>160%</span>
+    <div style="display:flex;justify-content:space-between;position:relative;font-size:12px;color:#9aa0a8;">
+      <span>70%</span><span style="position:absolute;left:calc(8px + (100% - 16px) / 3);transform:translateX(-50%);">100%</span><span>160%</span>
     </div>
     <div style="font-size:13px;color:#737983;margin-top:8px;">Watch the Portal while you drag — it zooms live, then sharpens when you let go. 100% suits the Portal+; the 10″ Portal usually looks best at 110–125%.</div>
   </div>
@@ -654,7 +657,7 @@
     <p style="font-size:13px;color:#737983;margin:6px 0 10px;">Saves everything on this Portal to your own Google Drive, encrypted with your password. The last 7 versions are kept. Calendar events aren't included: they already live in Google or iCloud.</p>
     <div id="bkStatus" style="font-size:14px;"></div>
 
-    <label for="bkPass" id="bkPassLabel">1. Choose a backup password</label>
+    <label for="bkPass" id="bkPassLabel" class="step">1. Choose a backup password</label>
     <div class="row2">
       <input type="password" id="bkPass" placeholder="At least 8 characters" autocomplete="new-password" style="margin:0;flex:1;min-width:0;">
       <button class="ghost" style="flex:none;" onclick="bkSetPass()">Save</button>
@@ -662,7 +665,7 @@
     <div style="font-size:13px;color:#b3402f;margin-top:6px;">Write it down. Without it a backup can't be opened, by anyone.</div>
 
     <div id="bkDriveBox" style="margin-top:14px;">
-      <div style="font-size:14px;">2. Allow Google Drive</div>
+      <div class="step">2. Allow Google Drive</div>
       <div id="bkNeedGoogle" style="font-size:13px;color:#737983;margin-top:4px;">Connect Google Calendar under Two-way sync first.</div>
       <div id="bkAllow">
         <div style="font-size:13px;color:#737983;margin:4px 0 8px;">Turn on the <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">Google Drive API</a> in the Google Cloud project you made for the calendar, then sign in once more. PortalHub can only see files it made itself.</div>
@@ -675,7 +678,7 @@
       </div>
     </div>
 
-    <label for="bkEvery" style="margin-top:14px;">3. Back up</label>
+    <label for="bkEvery" class="step">3. Back up</label>
     <select id="bkEvery" style="width:100%;" onchange="bkPost({every:this.value}, '✓ Saved')">
       <option value="off">Off</option><option value="daily">Every night</option><option value="weekly">Every week</option>
     </select>
@@ -763,8 +766,7 @@
     <div id="gMsg" class="msgline"></div>
   </div>
 
-  <button class="ghost" style="width:100%;margin-bottom:14px;" data-page="Calendars" hidden onclick="syncNow()">Sync the Portal now</button>
-  <button class="ghost" style="width:100%;margin-top:14px;" data-page="Help" hidden onclick="showWizard()">Run the setup guide again</button>
+  <button class="ghost" data-page="Help" hidden onclick="showWizard()">Run the setup guide again</button>
 
   <div class="card" data-page="Calendars" hidden>
     <details>
@@ -806,7 +808,7 @@
       <ol>
         <li>These links give read-only access to the calendar — treat them like passwords and only paste them here.</li>
         <li>There's no way to fetch the link automatically: neither Google nor Apple exposes it to other apps — each person copies theirs once, then it syncs forever.</li>
-        <li>New events appear on the Portal within ~15 minutes (Google/Apple can also take a few minutes to publish changes). Use “Sync now” to pull immediately.</li>
+        <li>New events appear on the Portal within ~15 minutes (Google/Apple can also take a few minutes to publish changes). Use “Sync the Portal now” to pull immediately.</li>
       </ol>
     </details>
   </div>
@@ -1070,7 +1072,7 @@ async function setFeatures(){
     document.getElementById('featLists').checked = f.lists;
     document.getElementById('featMeals').checked = f.meals;
     document.getElementById('featRoutines').checked = f.routines;
-    show('featMsg', 'Board tabs updated', true);
+    show('featMsg', 'Portal tabs updated', true);
   } catch(e){ show('featMsg', e.message, false); loadFeatures(); }
 }
 
@@ -2051,7 +2053,7 @@ let wxState = {unit:'f'};
 function applyWx(st){
   wxState = st;
   document.getElementById('wxStatus').innerHTML = st.configured
-    ? `Showing weather for <strong>${esc(st.label)}</strong>${st.summary ? ' — ' + esc(st.summary) : ''} <button class="del" style="font-size:14px;" onclick="wxClear()">remove</button>`
+    ? `<div class="row2" style="margin:0;"><span class="grow">Showing weather for <strong>${esc(st.label)}</strong>${st.summary ? '<br>' + esc(st.summary) : ''}</span><button class="del" style="font-size:14px;" onclick="wxClear()">Remove</button></div>`
     : 'No location set — search below to show forecasts on the board.';
   document.getElementById('wxF').className = st.unit === 'f' ? '' : 'ghost';
   document.getElementById('wxC').className = st.unit === 'c' ? '' : 'ghost';

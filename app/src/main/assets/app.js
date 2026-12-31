@@ -125,7 +125,6 @@ function enter() {
   if (p !== 'Event' && evEditing) editEvent(null);
   if (bottom().includes(p) || p === 'More') tab = p;
   document.querySelectorAll('[data-page]').forEach(c => { c.hidden = c.dataset.page !== p; });
-  el('cards').classList.toggle('one', document.querySelectorAll('.card[data-page]:not([hidden])').length < 2);
   draw();
   if (PAGES[p]?.[2]) PAGES[p][2]();
   if (p === 'Event' && !evEditing) editEvent(null);
@@ -135,12 +134,14 @@ function enter() {
 window.addEventListener('hashchange', () => { moved = true; enter(); });
 
 function draw() {
-  const p = page(), main = MAIN[p];
+  const p = page(), main = MAIN[p], cards = [...document.querySelectorAll('.card[data-page]')].filter(c => c.offsetParent).length;
+  el('cards').classList.toggle('one', cards < 2);
+  el('cards').style.setProperty('--count', Math.min(3, cards) || 1);
   el('bar').innerHTML = [...bottom(), 'More'].map(n => `<button ${n === tab ? 'aria-current="page"' : ''} onclick="go('${n}')">${svg(ICON[n])}${n}</button>`).join('');
   if (!main) {
     const [title, intro] = PAGES[p];
     el('screen').innerHTML = `<div class="head sub-page">${bottom().includes(p) ? '<span style="width:4px"></span>' : `<button class="round" style="background:none;color:inherit" aria-label="Back" onclick="back()">${svg(ICON.back)}</button>`}
-      <h1 style="flex:1">${title}</h1>${helpButton}</div><p class="sub">${intro}</p>${p === 'Menu' ? menuEditor() : p === 'Help' ? helpPage() : ''}`;
+      <h1 style="flex:1">${title}</h1>${helpButton}</div>${cards === 1 && p !== 'Event' ? '' : `<p class="sub">${intro}</p>`}${p === 'Menu' ? menuEditor() : p === 'Help' ? helpPage() : ''}`;
     return;
   }
   const waiting = NEEDS[p] && !loaded.has(p);
