@@ -276,6 +276,8 @@ optional Gemini key live only in the app's private storage on the Portal. Treat
 secret calendar links like passwords. The setup page is unauthenticated by design —
 anyone on your Wi-Fi can open it — so treat your home network accordingly. The
 optional usage-stats permission is used solely to detect the stock photo frame.
+To show whether a newer version is out, the app asks GitHub for the latest release at
+most twice a day, when the setup page or ⚙ Settings is opened. Nothing about you is sent.
 
 ## License
 
