@@ -91,8 +91,12 @@ object EventAlarm {
         val now = System.currentTimeMillis()
         val due = EventAlarmService.due
         if (due.isEmpty()) return
-        val at = now + EventAlarmSettings.load(ctx).snoozeMinutes * 60_000L
-        val all = snoozes(ctx, now) + due.map { EventAlarmPlan.Item(at, it) }
+        val wait = EventAlarmSettings.load(ctx).snoozeMinutes * 60_000L
+        val at = now + wait
+        // A snoozed timer simply counts down again, as event alarms may be off.
+        val (timers, others) = due.partition { it.kind == EventAlarmPlan.Kind.TIMER }
+        timers.forEach { runCatching { Timers.start(ctx, it.title, wait) } }
+        val all = snoozes(ctx, now) + others.map { EventAlarmPlan.Item(at, it) }
         prefs(ctx).edit().putStringSet(PREF_SNOOZED, all.map { "${it.at}|${it.due.encoded}" }.toSet()).commit()
         EventAlarmService.stop(ctx)
         arm(ctx)

@@ -85,6 +85,7 @@ class BoardController(private val baseCtx: Context) {
     private lateinit var statusText: TextView
     private lateinit var todayList: LinearLayout
     private lateinit var legendList: LinearLayout
+    private val timers = TimersPanel(ctx)
     private lateinit var monthLabel: TextView
     private lateinit var dayNameViews: List<TextView>
     private lateinit var dayNumViews: List<TextView>
@@ -158,6 +159,7 @@ class BoardController(private val baseCtx: Context) {
     private val clockTick = object : Runnable {
         override fun run() {
             updateClock()
+            timers.tick()
             handler.postDelayed(this, 1000)
         }
     }
@@ -223,6 +225,7 @@ class BoardController(private val baseCtx: Context) {
         applyFeatures()
         renderWeather()
         renderToday()
+        timers.render()
         when (currentTab) {
             0 -> renderCalendar() // weather in week headers
             1 -> choresTab.render()
@@ -274,6 +277,7 @@ class BoardController(private val baseCtx: Context) {
         applyFeatures()
         exitButton.visibility = if (onExit != null) View.VISIBLE else View.GONE
         renderAll()
+        timers.render()
         handler.post(clockTick)
         handler.post(syncTick)
     }
@@ -302,6 +306,7 @@ class BoardController(private val baseCtx: Context) {
             hideKeyboard()
             choreOverlay.visibility = View.GONE; closed = true
         }
+        if (timers.close()) closed = true
         if (routineOverlay.visibility == View.VISIBLE) {
             hideKeyboard()
             routineOverlay.visibility = View.GONE; closed = true
@@ -506,6 +511,7 @@ class BoardController(private val baseCtx: Context) {
             gravity = Gravity.BOTTOM or Gravity.END
             rightMargin = dp(22); bottomMargin = dp(22)
         })
+        root.addView(timers.overlay, FrameLayout.LayoutParams(MATCH, MATCH))
         voiceOverlay = buildVoiceOverlay()
         root.addView(voiceOverlay, FrameLayout.LayoutParams(MATCH, MATCH))
 
@@ -1513,6 +1519,7 @@ class BoardController(private val baseCtx: Context) {
 
         legendList = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         side.addView(legendList, lpMatchWrap(top = dp(8)))
+        side.addView(timers.strip, lpMatchWrap(top = dp(2)))
 
         statusText = TextView(ctx).apply {
             textSize = 11f
@@ -1534,6 +1541,15 @@ class BoardController(private val baseCtx: Context) {
             setPadding(0, dp(8), dp(12), dp(2))
             setOnClickListener { requirePin { showSettingsOverlay() } }
         }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        bottomRow.addView(TextView(ctx).apply {
+            text = "⏲ Timer"
+            textSize = 14f
+            setTextColor(MUTED)
+            gravity = Gravity.CENTER
+            minimumHeight = dp(48)
+            setPadding(dp(12), dp(8), dp(12), dp(2))
+            setOnClickListener { timers.openNew() }
+        })
         exitButton = TextView(ctx).apply {
             text = "✕"
             textSize = 16f

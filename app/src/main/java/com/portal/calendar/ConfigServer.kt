@@ -84,6 +84,10 @@ class ConfigServer(
             json(Chores.statusJson(ctx))
         s.uri == "/api/chores" && s.method == Method.POST ->
             json(Chores.mutate(ctx, org.json.JSONObject(readBody(s))))
+        s.uri == "/api/timers" && s.method == Method.GET ->
+            json(Timers.statusJson(ctx))
+        s.uri == "/api/timers" && s.method == Method.POST ->
+            json(Timers.mutate(ctx, org.json.JSONObject(readBody(s))))
         s.uri == "/api/routines" && s.method == Method.GET ->
             json(Routines.statusJson(ctx))
         s.uri == "/api/routines" && s.method == Method.POST ->

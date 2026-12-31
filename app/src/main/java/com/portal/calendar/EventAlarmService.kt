@@ -36,8 +36,12 @@ class EventAlarmService : Service() {
         val new = intent?.getStringArrayExtra(EventAlarm.EXTRA_DUE).orEmpty().map(EventAlarmPlan.Due::decode)
         val redelivered = flags and START_FLAG_REDELIVERY != 0 // killed mid-ring: carry on
         val test = intent?.getBooleanExtra(EXTRA_TEST, false) == true
-        if (test || EventAlarm.claim(this, at) || (redelivered && EventAlarm.isEnabled(this))) {
-            due = (due + new).distinct()
+        val isTimer = intent?.getBooleanExtra(Timers.EXTRA_TIMERS, false) == true
+        val finished = if (isTimer) Timers.claim(this) else emptyList()
+        val ours = if (isTimer) finished.isNotEmpty() || redelivered
+            else test || EventAlarm.claim(this, at) || (redelivered && EventAlarm.isEnabled(this))
+        if (ours) {
+            due = (due + finished.ifEmpty { new }).distinct()
             ring()
         }
         // Required within seconds of startForegroundService, even if there's nothing to ring.
