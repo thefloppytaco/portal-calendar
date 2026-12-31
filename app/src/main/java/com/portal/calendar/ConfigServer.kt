@@ -130,6 +130,10 @@ class ConfigServer(
             json(Chores.statusJson(ctx))
         s.uri == "/api/chores" && s.method == Method.POST ->
             json(Chores.mutate(ctx, org.json.JSONObject(readBody(s))))
+        s.uri == "/api/rewards" && s.method == Method.GET ->
+            json(Rewards.statusJson(ctx))
+        s.uri == "/api/rewards" && s.method == Method.POST ->
+            json(Rewards.mutate(ctx, org.json.JSONObject(readBody(s))))
         s.uri == "/api/routines" && s.method == Method.GET ->
             json(Routines.statusJson(ctx))
         s.uri == "/api/routines" && s.method == Method.POST ->

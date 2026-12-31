@@ -66,6 +66,9 @@ other in step over Wi-Fi — no account, no cloud.
 - Add chores on the board (`+ Add`, with a quick-pick bank that **learns your
   family's frequent chores**) or on the page; long-press a card to remove one.
 - Optional **per-kid PIN**: only that kid — or a parent — can check off their chores.
+- **Rewards** — set what stars can buy ("Pick the film", 15 ⭐). A kid taps 🎁 by their
+  name to ask, the stars are held, and a parent says yes or no on the board or the page.
+  Saved stars don't expire, and spending them never lowers the weekly goal.
 - **Celebrations** — every check-off pops a burst of stars/confetti from the card,
   with a bigger payoff when a kid reaches their weekly goal. Toggle it off in Settings.
 
