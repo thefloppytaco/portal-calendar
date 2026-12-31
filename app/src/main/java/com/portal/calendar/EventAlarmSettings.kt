@@ -23,6 +23,13 @@ class EventAlarmSettings private constructor(private val o: JSONObject) {
     /** [key] is a section plus "Start" or "End"; empty means no ring. */
     fun time(key: String): String = o.optString(key, DEFAULT_TIMES.getValue(key))
 
+    /** The time on a Calendar.DAY_OF_WEEK: its own if it has one, even an empty one. */
+    fun time(key: String, weekday: Int): String =
+        byDay.optJSONObject("$weekday")?.takeIf { it.has(key) }?.getString(key) ?: time(key)
+
+    /** Weekday to the times that differ from every day's. */
+    private val byDay get() = o.optJSONObject("byDay") ?: JSONObject()
+
     // A tab hidden from the board doesn't ring either.
     fun choresTab(ctx: Context) = ConfigStore(ctx).featureEnabled("chores")
     fun routinesTab(ctx: Context) = ConfigStore(ctx).featureEnabled("routines", default = false)
@@ -40,6 +47,7 @@ class EventAlarmSettings private constructor(private val o: JSONObject) {
             .put("calendars", JSONArray(calendars.map { choice(it, it, offCalendars) }))
             .put("members", JSONArray(Members.all(ctx).map { choice(it.id, it.name, offMembers) }))
         for (k in DEFAULT_TIMES.keys) out.put(k, time(k))
+        out.put("byDay", byDay)
         return out
     }
 
@@ -68,9 +76,26 @@ class EventAlarmSettings private constructor(private val o: JSONObject) {
                 }
                 "chores", "routines" -> o.put(k, change.getBoolean(k))
                 "offCalendars", "offMembers" -> o.put(k, change.getJSONArray(k))
+                "byDay" -> o.put(k, changeDays(load(ctx).byDay, change.getJSONObject(k)))
                 in DEFAULT_TIMES -> o.put(k, EventAlarmPlan.checkTime(change.getString(k)))
             }
             prefs(ctx).edit().putString(PREF, o.toString()).commit()
+        }
+
+        /** Adds the times in [change] to each weekday's own; null puts that day back to every day's times. */
+        private fun changeDays(days: JSONObject, change: JSONObject): JSONObject {
+            for (d in change.keys()) {
+                require(d.toIntOrNull() in 1..7) { "that isn't a weekday" }
+                if (change.isNull(d)) { days.remove(d); continue }
+                val times = change.getJSONObject(d)
+                val own = days.optJSONObject(d) ?: JSONObject()
+                for (k in times.keys()) {
+                    require(k in DEFAULT_TIMES) { "unknown time" }
+                    own.put(k, EventAlarmPlan.checkTime(times.getString(k)))
+                }
+                days.put(d, own)
+            }
+            return days
         }
     }
 }

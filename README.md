@@ -54,7 +54,7 @@ other in step over Wi-Fi — no account, no cloud.
   (pick as many times as you like), and keeps going until someone taps **Snooze** or **Stop**, on the Portal or the setup page, or a time limit you choose. It
   works with the board closed too. All-day events stay quiet. Pick which calendars ring,
   and optionally **chores** (times per chore) and **routines** (times for morning,
-  afternoon and evening), for the family members you choose. Those can ring when it's time
+  afternoon and evening, which any weekday can change), for the family members you choose. Those can ring when it's time
   to start, when they should be done, or both, and stay quiet once ticked off. Off by default; turn it on per Portal in Settings.
   On Android 10 Portals, Settings also asks for "display over other apps", so the Stop
   button can appear while another app or the screensaver is showing.

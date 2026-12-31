@@ -79,10 +79,19 @@ class EventAlarmPlanTest {
         for (bad in listOf("", "7:30", "24:00", "07:60", "07:30:00")) assertNull(EventAlarmPlan.minutes(bad))
     }
 
+    @Test fun `a weekday can have its own time, or none`() {
+        val utc = TimeZone.getTimeZone("UTC")
+        val days = EventAlarmPlan.daily(now, utc) {
+            when (it) { Calendar.SATURDAY -> 540; Calendar.SUNDAY -> null; else -> 450 }
+        }
+        assertEquals(7, days.size) // 8 days with one Sunday, as now is a Friday
+        for (d in days) assertEquals(if (d.get(Calendar.DAY_OF_WEEK) == Calendar.SATURDAY) 9 else 7, d.get(Calendar.HOUR_OF_DAY))
+    }
+
     @Test fun `a daily time follows the clock across a daylight saving change`() {
         val london = TimeZone.getTimeZone("Europe/London")
         val start = Calendar.getInstance(london).apply { clear(); set(2027, Calendar.MARCH, 27, 12, 0) }
-        val days = EventAlarmPlan.daily(450, start.timeInMillis, london)
+        val days = EventAlarmPlan.daily(start.timeInMillis, london) { 450 }
         assertEquals(8, days.size)
         assertEquals(listOf(27, 28, 29), days.take(3).map { it.get(Calendar.DAY_OF_MONTH) })
         assertTrue(days.all { it.get(Calendar.HOUR_OF_DAY) == 7 && it.get(Calendar.MINUTE) == 30 })

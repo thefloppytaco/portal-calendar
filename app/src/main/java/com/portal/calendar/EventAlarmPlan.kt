@@ -113,13 +113,16 @@ object EventAlarmPlan {
         return hhmm
     }
 
-    /** [minutes] after midnight, by the clock, on each of the 8 days from [now]'s. */
-    fun daily(minutes: Int, now: Long, tz: TimeZone = TimeZone.getDefault()): List<Calendar> =
-        (0..7).map { day ->
-            Calendar.getInstance(tz).apply {
-                timeInMillis = now
-                add(Calendar.DAY_OF_MONTH, day)
-                set(Calendar.HOUR_OF_DAY, minutes / 60); set(Calendar.MINUTE, minutes % 60)
+    /**
+     * [minutes] after midnight, by the clock, on each of the 8 days from [now]'s. It is asked
+     * per Calendar.DAY_OF_WEEK; null leaves that day out.
+     */
+    fun daily(now: Long, tz: TimeZone = TimeZone.getDefault(), minutes: (weekday: Int) -> Int?): List<Calendar> =
+        (0..7).mapNotNull { ahead ->
+            val day = Calendar.getInstance(tz).apply { timeInMillis = now; add(Calendar.DAY_OF_MONTH, ahead) }
+            val m = minutes(day.get(Calendar.DAY_OF_WEEK)) ?: return@mapNotNull null
+            day.apply {
+                set(Calendar.HOUR_OF_DAY, m / 60); set(Calendar.MINUTE, m % 60)
                 set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
             }
         }

@@ -29,7 +29,7 @@ class EventAlarmSources(private val ctx: Context, private val settings: EventAla
     private fun chores(): List<Item> {
         if (!settings.chores || !settings.choresTab(ctx)) return emptyList()
         return tasks(Chores.statusJson(ctx), "chores", Chores::isDueOn, Chores.turnResolver(ctx)).flatMap { chore ->
-            rings(Kind.CHORE, chore.json.optString("title"), listOf(chore)) { edge ->
+            rings(Kind.CHORE, chore.json.optString("title"), listOf(chore)) { edge, _ ->
                 chore.json.optString("alarm$edge")
             }
         }
@@ -40,17 +40,16 @@ class EventAlarmSources(private val ctx: Context, private val settings: EventAla
         if (!settings.routines || !settings.routinesTab(ctx)) return emptyList()
         val all = tasks(Routines.statusJson(ctx), "items", Routines::isDueOn)
         return EventAlarmSettings.SECTIONS.flatMap { section ->
-            rings(Kind.ROUTINE, "$section routine", all.filter { it.json.optString("section") == section }) { edge ->
-                settings.time(section + edge)
+            rings(Kind.ROUTINE, "$section routine", all.filter { it.json.optString("section") == section }) { edge, weekday ->
+                settings.time(section + edge, weekday)
             }
         }
     }
 
     /** Rings for [name] at its start and end times, on each day any of [tasks] is still to do. */
-    private fun rings(kind: Kind, name: String, tasks: List<Task>, time: (edge: String) -> String): List<Item> =
+    private fun rings(kind: Kind, name: String, tasks: List<Task>, time: (edge: String, weekday: Int) -> String): List<Item> =
         EDGES.flatMap { (edge, label) ->
-            val minutes = EventAlarmPlan.minutes(time(edge)) ?: return@flatMap emptyList()
-            EventAlarmPlan.daily(minutes, now).mapNotNull { day ->
+            EventAlarmPlan.daily(now) { EventAlarmPlan.minutes(time(edge, it)) }.mapNotNull { day ->
                 val left = tasks.filter { it.isDue(day) }
                 if (left.isEmpty()) return@mapNotNull null
                 val who = left.mapNotNull { names[it.member(day)] }.distinct()

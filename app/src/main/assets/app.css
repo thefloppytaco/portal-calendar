@@ -12,6 +12,7 @@ label, .empty, .cal-url { color: var(--muted); }
 .cal-url { font-size: 14px; }
 input[type=text], input[type=url], input[type=password], input[type=date], input[type=time], input[type=number], select, textarea { background: #fff; border-color: #c9c3b4; font-size: 16px; }
 .alarmtimes input, .choretimes input { font-size: 16px; }
+@media (max-width: 380px) { .alarmtimes { margin-left: 0; } }
 select { appearance: none; -webkit-appearance: none; padding-right: 40px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%235f6570' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 14px center; }
 input[type=checkbox], input[type=radio] { accent-color: var(--green); margin: 0; }
 input[type=range] { accent-color: var(--accent) !important; }

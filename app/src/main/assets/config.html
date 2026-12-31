@@ -67,6 +67,8 @@
   .alarmrow { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 15px; color: #333a45; }
   .alarmrow input { width: 20px; height: 20px; flex: none; margin: 0; }
   .alarmnote { font-size: 13px; color: #737983; margin: 0 0 10px 30px; }
+  .alarmdays { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px 30px; }
+  .alarmdays button { padding: 8px 10px; font-size: 14px; }
   .alarmtimes { display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px 8px; align-items: center; margin: 0 0 10px 30px; font-size: 13px; color: #737983; }
   .alarmtimes input, .choretimes input { width: 100%; min-width: 0; margin: 0; padding: 6px; font-size: 14px; }
   .choretimes { display: flex; gap: 10px; margin-top: 6px; font-size: 12px; color: #737983; }
@@ -503,7 +505,11 @@
       <label class="alarmrow"><input type="checkbox" id="alarmChores" onchange="setAlarm({chores: this.checked})"> Chores</label>
       <div id="alarmChoresNote" class="alarmnote"></div>
       <label class="alarmrow"><input type="checkbox" id="alarmRoutines" onchange="setAlarm({routines: this.checked})"> Routines</label>
-      <div id="alarmTimes" class="alarmtimes"></div>
+      <div id="alarmRoutineTimes">
+        <div id="alarmDays" class="alarmdays" role="group" aria-label="Day the times are for"></div>
+        <div id="alarmTimes" class="alarmtimes"></div>
+        <div id="alarmDayNote" class="alarmnote"></div>
+      </div>
       <div id="alarmRoutinesNote" class="alarmnote"></div>
       <div id="alarmWho">
         <div style="font-weight:600;margin:16px 0 8px;">Whose chores and routines</div>
@@ -1121,11 +1127,9 @@ function applyAlarm(st){
   el('alarmRoutines').checked = s.routines;
   el('alarmChoresNote').textContent = s.choresTab ? 'Set the times under each chore on the Chores page.' : 'The Chores tab is off, so these stay quiet.';
   el('alarmRoutinesNote').textContent = s.routinesTab ? '' : 'The Routines tab is off, so these stay quiet.';
-  el('alarmTimes').style.display = s.routines ? 'grid' : 'none';
-  if (!typingIn('alarmTimes')) el('alarmTimes').innerHTML = '<span></span><span>Start</span><span>Done by</span>' +
-    ['morning', 'afternoon', 'evening'].map(p => `<span>${p[0].toUpperCase() + p.slice(1)}</span>` +
-      ['Start', 'End'].map(e => `<input type="time" value="${esc(s[p + e])}" aria-label="${p} ${e === 'Start' ? 'start' : 'done by'}"
-        onchange="setAlarm({'${p + e}': this.value})">`).join('')).join('');
+  el('alarmRoutineTimes').style.display = s.routines ? 'block' : 'none';
+  alarmTimes = s;
+  if (!typingIn('alarmTimes')) drawAlarmTimes();
   el('alarmWho').style.display = (s.chores || s.routines) && s.members.length ? 'block' : 'none';
   document.getElementById('alarmNext').textContent = !st.enabled ? '' :
     st.nextAt ? 'Next: ' + st.nextTitle + ' — ' + new Date(st.nextAt).toLocaleString([],
@@ -1138,6 +1142,26 @@ async function loadAlarm(){
   catch(e){ /* page still usable without it */ }
 }
 
+// Routine times: one set for every day, and any weekday can have its own (1 is Sunday).
+let alarmTimes = null, alarmDay = 0;
+const dayWord = (d, weekday) => new Date(2023, 0, d).toLocaleDateString([], {weekday}); // 1 January 2023 was a Sunday
+function drawAlarmTimes(){
+  const el = id => document.getElementById(id), own = alarmTimes.byDay[alarmDay] || {};
+  el('alarmDays').innerHTML = [0, 2, 3, 4, 5, 6, 7, 1].map(d => {
+    const mine = d && alarmTimes.byDay[d];
+    return `<button class="${d === alarmDay ? '' : 'ghost'}" aria-pressed="${d === alarmDay}" onclick="pickAlarmDay(${d})"
+      ${mine ? `aria-label="${dayWord(d, 'long')}, has its own times"` : ''}>${d ? dayWord(d, 'short') : 'Every day'}${mine ? ' •' : ''}</button>`; }).join('');
+  el('alarmTimes').innerHTML = '<span></span><span>Start</span><span>Done by</span>' +
+    ['morning', 'afternoon', 'evening'].map(p => `<span>${p[0].toUpperCase() + p.slice(1)}</span>` +
+      ['Start', 'End'].map(e => `<input type="time" value="${esc(own[p + e] ?? alarmTimes[p + e])}" aria-label="${p} ${e === 'Start' ? 'start' : 'done by'}"
+        onchange="setAlarmTime(${alarmDay}, '${p + e}', this.value)">`).join('')).join('');
+  const day = alarmDay && dayWord(alarmDay, 'long');
+  el('alarmDayNote').innerHTML = !alarmDay ? 'Pick a day to give it different times. Days with their own have a dot.'
+    : alarmTimes.byDay[alarmDay] ? `${day} has its own times. Clear one for no alarm. <button class="ghost" style="padding:6px 12px;margin-top:6px;" onclick="setAlarm({byDay: {${alarmDay}: null}})">Use every day’s times</button>`
+    : `${day} uses every day’s times. Change one here and only ${day} changes.`;
+}
+function pickAlarmDay(d){ alarmDay = d; drawAlarmTimes(); document.querySelector('#alarmDays [aria-pressed=true]').focus(); }
+function setAlarmTime(d, key, time){ setAlarm(d ? {byDay: {[d]: {[key]: time}}} : {[key]: time}); }
 function setAlarm(settings){
   // Arming happens just after the reply, so read "Next" again a moment later.
   postAlarm({settings}).then(() => setTimeout(loadAlarm, 500));
