@@ -44,6 +44,7 @@
     padding: 12px 16px; background: #f0584c; color: #fff; font-weight: 600;
   }
   button.ghost { background: #eae6dc; color: #333a45; }
+  #routineBox .cal-url { display: block; word-break: normal; }
   button.del, button.edit { background: none; color: #f0584c; font-size: 22px; padding: 4px 8px; flex: none; }
   input[type=text], input[type=url], input[type=password], input[type=date], input[type=time],
   input[type=number], select, textarea {
@@ -166,7 +167,7 @@
     <div style="font-size:13px;color:#737983;margin:6px 0 10px;">Get-ready checklists for the kids — pack homework, lunch, brush teeth. They tick each one off on the board; everything resets the next morning. No stars, just a tidy list. Turn the board tab on under <strong>Settings → Board tabs</strong>.</div>
     <div id="routineBox" style="margin-top:8px;"></div>
     <div style="border-top:1px solid #efece4;margin-top:14px;padding-top:12px;">
-      <strong style="font-size:14px;">Add an item</strong>
+      <strong id="rtForm" style="font-size:14px;scroll-margin-top:16px;">Add an item</strong>
       <div id="routineBank" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"></div>
       <div class="row2" style="margin-top:8px;">
         <select id="rtIcon" style="margin:0;flex:none;width:84px;">
@@ -200,7 +201,8 @@
       </div>
       <div id="rtDays" style="display:flex;gap:6px;margin:6px 0 12px;"></div>
       <input type="date" id="rtDate" style="display:none;">
-      <button style="width:100%;" onclick="addRoutine()">Add item</button>
+      <button id="rtSave" style="width:100%;" onclick="saveRoutine()">Add item</button>
+      <button id="rtCancel" class="ghost" style="width:100%;margin-top:8px;display:none;" onclick="endRoutineEdit()">Cancel</button>
     </div>
     <div id="routineMsg" class="msgline"></div>
   </div>
@@ -1563,6 +1565,7 @@ function addChore(){
 let routineStatus = null;
 let routineDays = [2,3,4,5,6]; // default school days
 let routineSelMembers = [];
+let routineEditId = null; // the item in the form, or null when adding
 const ROUTINE_BANK = [
   ['🎒','Pack the backpack'],['📚','Pack homework'],['🥪','Pack lunch'],
   ['💧','Fill water bottle'],['👟','Shoes on'],['🧥','Grab a coat'],
@@ -1577,8 +1580,14 @@ function renderRoutineBank(){
     `<button class="ghost" style="padding:8px 12px;font-size:13px;"
              onclick="pickRoutineBank('${icon}', ${JSON.stringify(title)})">${icon} ${esc(title)}</button>`).join('');
 }
+/** Icons the list doesn't offer are added to it, so they aren't lost. */
+function setRoutineIcon(icon){
+  const s = document.getElementById('rtIcon');
+  if (![...s.options].some(o => o.value === icon)) s.add(new Option(icon));
+  s.value = icon;
+}
 function pickRoutineBank(icon, title){
-  document.getElementById('rtIcon').value = icon;
+  setRoutineIcon(icon);
   document.getElementById('rtTitle').value = title;
 }
 
@@ -1623,11 +1632,17 @@ function renderRoutines(){
         <div class="cal-name">${esc(c.title)}</div>
         <div class="cal-url">${sec} ${routineTime(c) ? esc(routineTime(c)) + ' · ' : ''}${esc(routineMemberName(c.memberId))} · ${esc(days)}</div>
       </div>
-      <button class="del" onclick="routineAct({action:'deleteItem',itemId:'${esc(c.id)}'})">✕</button>
+      <button class="edit" onclick="editRoutine('${esc(c.id)}')" aria-label="Edit ${esc(c.title)}">✎</button>
+      <button class="del" onclick="deleteRoutine('${esc(c.id)}')" aria-label="Remove ${esc(c.title)}">✕</button>
     </div>`;
   }).join('') || '<div class="empty">No routine items yet</div>';
 
-  if (!routineSelMembers.length && st.members && st.members.length)
+  const editing = !!routineEditId;
+  document.getElementById('rtForm').textContent = editing ? 'Edit item' : 'Add an item';
+  document.getElementById('routineBank').style.display = editing ? 'none' : 'flex';
+  document.getElementById('rtSave').textContent = editing ? 'Save changes' : 'Add item';
+  document.getElementById('rtCancel').style.display = editing ? '' : 'none';
+  if (!editing && !routineSelMembers.length && st.members && st.members.length)
     routineSelMembers = [st.members[0].id];
   document.getElementById('rtMembers').innerHTML = (st.members || []).map(m => {
     const on = routineSelMembers.includes(m.id);
@@ -1637,7 +1652,8 @@ function renderRoutines(){
 }
 
 function toggleRoutineMember(id){
-  routineSelMembers = routineSelMembers.includes(id)
+  if (routineEditId) routineSelMembers = routineSelMembers.includes(id) ? [] : [id]; // an item is one person's, or anyone's
+  else routineSelMembers = routineSelMembers.includes(id)
     ? routineSelMembers.filter(x => x !== id) : [...routineSelMembers, id];
   renderRoutines();
 }
@@ -1656,35 +1672,60 @@ async function routineAct(action){
     const body = await r.json();
     if (!r.ok) throw new Error(body.error || 'failed');
     routineStatus = body; renderRoutines();
+    return true;
   } catch(e){ show('routineMsg', e.message, false); }
 }
 
-function addRoutine(){
-  const title = document.getElementById('rtTitle').value.trim();
+function editRoutine(id){
+  const c = routineStatus.items.find(c => c.id === id), el = x => document.getElementById(x);
+  routineEditId = id;
+  setRoutineIcon(c.icon || '✅');
+  el('rtTitle').value = c.title;
+  el('rtSection').value = c.section || 'morning';
+  el('rtStart').value = c.start || ''; el('rtEnd').value = c.end || '';
+  el('rtMode').value = c.oneTime ? 'once' : 'repeat';
+  el('rtDate').value = c.date || '';
+  if (!c.oneTime) routineDays = [...(c.days || [1,2,3,4,5,6,7])];
+  routineSelMembers = c.memberId ? [c.memberId] : [];
+  show('routineMsg', '', true);
+  renderRoutines(); renderRoutineDayChips(); renderRoutineSchedule();
+  el('rtForm').scrollIntoView();
+}
+function endRoutineEdit(){
+  routineEditId = null; routineSelMembers = [];
+  document.getElementById('rtTitle').value = '';
+  show('routineMsg', '', true);
+  renderRoutines();
+}
+function deleteRoutine(id){
+  if (id === routineEditId) endRoutineEdit();
+  routineAct({action:'deleteItem', itemId:id});
+}
+
+/** Adds what's in the form, or saves it over the item being edited. */
+async function saveRoutine(){
+  const val = id => document.getElementById(id).value, title = val('rtTitle').trim(), editing = routineEditId;
   if (!title) return show('routineMsg', 'Give the item a name', false);
-  if (!routineSelMembers.length) return show('routineMsg', 'Pick at least one person', false);
-  const once = document.getElementById('rtMode').value === 'once';
-  const action = {action:'addItem', title,
-    icon: document.getElementById('rtIcon').value,
-    section: document.getElementById('rtSection').value,
-    memberIds: routineSelMembers};
+  if (!editing && !routineSelMembers.length) return show('routineMsg', 'Pick at least one person', false);
+  const action = {title, icon: val('rtIcon'), section: val('rtSection')};
+  if (editing) Object.assign(action, {action:'editItem', itemId:editing, memberId:routineSelMembers[0] || ''});
+  else Object.assign(action, {action:'addItem', memberIds:routineSelMembers});
   if (action.section === 'fixed') {
-    action.start = document.getElementById('rtStart').value;
-    action.end = document.getElementById('rtEnd').value;
+    action.start = val('rtStart'); action.end = val('rtEnd');
     if (!action.start || !action.end) return show('routineMsg', 'Pick a start and an end time', false);
     if (action.end <= action.start) return show('routineMsg', 'The end time must be after the start time', false);
   }
-  if (once) {
+  if (val('rtMode') === 'once') {
     action.oneTime = true;
-    action.date = document.getElementById('rtDate').value;
+    action.date = val('rtDate');
     if (!action.date) return show('routineMsg', 'Pick a date', false);
   } else {
     if (!routineDays.length) return show('routineMsg', 'Pick at least one day', false);
     action.days = routineDays;
   }
-  routineAct(action);
-  document.getElementById('rtTitle').value = '';
-  show('routineMsg', '✓ Added', true);
+  if (!await routineAct(action)) return;
+  if (editing) endRoutineEdit(); else document.getElementById('rtTitle').value = '';
+  show('routineMsg', editing ? '✓ Saved' : '✓ Added', true);
 }
 
 // ----- meals -----

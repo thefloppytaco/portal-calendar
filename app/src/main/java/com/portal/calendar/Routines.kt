@@ -102,34 +102,22 @@ object Routines {
     fun mutate(ctx: Context, action: JSONObject): String {
         when (action.getString("action")) {
             "addItem" -> {
-                val title = action.getString("title").trim()
-                if (title.isEmpty()) throw IllegalArgumentException("the item needs a name")
                 // One item per assignee — "memberIds" assigns several kids at once.
                 val ids = action.optJSONArray("memberIds")
                 val targets = if (ids != null && ids.length() > 0)
                     (0 until ids.length()).map { ids.optString(it) }
                 else listOf(action.optString("memberId"))
-                val section = action.optString("section")
-                    .takeIf { s -> SECTIONS.any { it.first == s } } ?: "morning"
-                if (section == FIXED) checkRange(action.optString("start"), action.optString("end"))
+                val items = targets.map { item(action, UUID.randomUUID().toString(), it) }
+                Data.mutate(ctx, FILE) { arr -> items.forEach { arr.put(it) } }
+            }
+            "editItem" -> {
+                // Keeps its place and id, so today's tick stays.
+                val id = action.getString("itemId")
+                val changed = item(action, id, action.optString("memberId"))
                 Data.mutate(ctx, FILE) { arr ->
-                    for (mid in targets) {
-                        val item = JSONObject()
-                            .put("id", UUID.randomUUID().toString())
-                            .put("title", title)
-                            .put("memberId", mid)
-                            .put("section", section)
-                            .put("icon", action.optString("icon").ifEmpty { "✅" })
-                        if (section == FIXED) item.put("start", action.getString("start")).put("end", action.getString("end"))
-                        if (action.optBoolean("oneTime", false)) {
-                            item.put("oneTime", true)
-                            item.put("date", action.optString("date").ifEmpty { dayFmt().format(Date()) })
-                        } else {
-                            item.put("days", action.optJSONArray("days")
-                                ?: JSONArray(listOf(1, 2, 3, 4, 5, 6, 7)))
-                        }
-                        arr.put(item)
-                    }
+                    val at = (0 until arr.length()).firstOrNull { arr.getJSONObject(it).optString("id") == id }
+                        ?: throw IllegalArgumentException("that item was removed")
+                    arr.put(at, changed)
                 }
             }
             "deleteItem" -> {
@@ -163,6 +151,25 @@ object Routines {
         FamilySync.pushIfSpoke(ctx, "routines", action.toString())
         App.instance.notifyDataChanged()
         return statusJson(ctx)
+    }
+
+    /** The item [action] describes; throws if it has no name or a wrong time. */
+    private fun item(action: JSONObject, id: String, memberId: String): JSONObject {
+        val title = action.getString("title").trim()
+        if (title.isEmpty()) throw IllegalArgumentException("the item needs a name")
+        val section = action.optString("section")
+            .takeIf { s -> SECTIONS.any { it.first == s } } ?: "morning"
+        val item = JSONObject().put("id", id).put("title", title).put("memberId", memberId)
+            .put("section", section).put("icon", action.optString("icon").ifEmpty { "✅" })
+        if (section == FIXED) {
+            val start = action.optString("start")
+            val end = action.optString("end")
+            checkRange(start, end)
+            item.put("start", start).put("end", end)
+        }
+        return if (action.optBoolean("oneTime", false))
+            item.put("oneTime", true).put("date", action.optString("date").ifEmpty { dayFmt().format(Date()) })
+        else item.put("days", action.optJSONArray("days") ?: JSONArray(listOf(1, 2, 3, 4, 5, 6, 7)))
     }
 
     /** Due on a given yyyy-MM-dd date (+ its Calendar.DAY_OF_WEEK). */
