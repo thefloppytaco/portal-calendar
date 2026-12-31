@@ -5,6 +5,7 @@ import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.UUID
 
 /** One aisle or section of the shop, and the words that put an item there. */
 data class Aisle(val name: String, val words: List<String>)
@@ -60,13 +61,16 @@ object AisleMatcher {
     }
 }
 
-/** The family's shop: its aisles in walking order, and optionally a photo of its map. */
+/** One place the family shops, with its aisles in walking order. */
+data class Shop(val id: String, val name: String, val aisles: List<Aisle>)
+
+/** The family's shops, each optionally with a photo of its map. Every list can follow one of them. */
 object Aisles {
-    const val FILE = "aisles.json"
+    const val FILE = "shops.json"
     const val OTHER = "Other"
-    private const val MAP = "store_map.jpg" // stays on this Portal: too big to sync or put in a backup code
     private const val MAX_MAP = 4 * 1024 * 1024
     private const val MAX_AISLES = 60
+    private const val MAX_SHOPS = 12
 
     private fun parse(a: JSONArray) = (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
         val words = o.optJSONArray("words") ?: JSONArray()
@@ -78,56 +82,97 @@ object Aisles {
         aisles.forEach { put(JSONObject().put("name", it.name).put("words", JSONArray(it.words))) }
     }
 
-    private fun load(ctx: Context) = parse(Data.readArray(ctx, FILE)).ifEmpty { DEFAULTS }
+    private fun toJson(shop: Shop) =
+        JSONObject().put("id", shop.id).put("name", shop.name).put("aisles", toJson(shop.aisles))
 
-    fun json(ctx: Context): String = JSONObject().put("aisles", toJson(load(ctx)))
-        .put("hasMap", File(ctx.filesDir, MAP).exists()).toString()
+    /** Always at least one shop, so there's something to rename. */
+    fun shops(ctx: Context): List<Shop> = Data.readArray(ctx, FILE).let { a ->
+        (0 until a.length()).map { a.getJSONObject(it) }
+            .map { Shop(it.getString("id"), it.getString("name"), parse(it.getJSONArray("aisles"))) }
+    }.ifEmpty { listOf(Shop("main", "My shop", DEFAULTS)) }
+
+    private fun shop(ctx: Context, id: String) = shops(ctx).find { it.id == id }
+        ?: throw IllegalArgumentException("that shop has been removed")
+
+    fun json(ctx: Context): String = JSONObject().put("shops", JSONArray(shops(ctx).map {
+        toJson(it).put("hasMap", mapFile(ctx, it).exists())
+    })).toString()
 
     fun mutate(ctx: Context, action: JSONObject): String {
-        val aisles = when (action.getString("action")) {
-            "save" -> parse(action.getJSONArray("aisles")).also { new ->
+        val all = shops(ctx)
+        fun named(name: String, except: String = ""): String {
+            if (name.isBlank()) throw IllegalArgumentException("the shop needs a name")
+            if (all.any { it.id != except && it.name.equals(name.trim(), ignoreCase = true) })
+                throw IllegalArgumentException("there's already a shop with that name")
+            return name.trim()
+        }
+        fun change(edit: (Shop) -> Shop) = shop(ctx, action.getString("shopId")).let { s ->
+            all.map { if (it.id == s.id) edit(it) else it }
+        }
+        val shops = when (action.getString("action")) {
+            "addShop" -> {
+                if (all.size >= MAX_SHOPS) throw IllegalArgumentException("that's too many shops")
+                all + Shop(UUID.randomUUID().toString(), named(action.getString("name")), DEFAULTS)
+            }
+            "deleteShop" -> {
+                if (all.size == 1) throw IllegalArgumentException("keep at least one shop")
+                val s = shop(ctx, action.getString("shopId"))
+                mapFile(ctx, s).delete()
+                all - s
+            }
+            "save" -> change { s ->
+                val new = parse(action.getJSONArray("aisles"))
                 if (new.isEmpty()) throw IllegalArgumentException("add at least one aisle")
                 if (new.size > MAX_AISLES) throw IllegalArgumentException("that's too many aisles")
                 if (new.any { it.name.isEmpty() }) throw IllegalArgumentException("every aisle needs a name")
                 if (new.distinctBy { it.name.lowercase() }.size < new.size)
                     throw IllegalArgumentException("two aisles have the same name")
+                s.copy(name = named(action.optString("name", s.name), except = s.id), aisles = new)
             }
-            "reset" -> emptyList()
-            "move" -> load(ctx).let { all ->
-                val to = all.indexOfFirst { it.name == action.getString("aisle") }
+            "reset" -> change { it.copy(aisles = DEFAULTS) }
+            "move" -> change { s ->
+                val to = s.aisles.indexOfFirst { it.name == action.getString("aisle") }
                 if (to < 0) throw IllegalArgumentException("aisle not found")
-                AisleMatcher.learn(action.getString("text"), to, all)
+                s.copy(aisles = AisleMatcher.learn(action.getString("text"), to, s.aisles))
             }
             else -> throw IllegalArgumentException("unknown action")
         }
-        Data.writeArray(ctx, FILE, toJson(aisles))
+        Data.writeArray(ctx, FILE, JSONArray(shops.map(::toJson)))
         FamilySync.pushIfSpoke(ctx, "aisles", action.toString())
         App.instance.notifyDataChanged()
         return json(ctx)
     }
 
-    /** Puts the items of lists sorted by aisle in walking order, each marked with its aisle. */
+    /**
+     * Puts the items of each list that follows a shop in walking order, marked with their aisle.
+     * A list whose shop has been removed goes back to its own order.
+     */
     fun arrange(ctx: Context, lists: JSONArray): JSONArray {
-        val sorted = (0 until lists.length()).map { lists.getJSONObject(it) }.filter { it.optBoolean("byAisle") }
-        if (sorted.isEmpty()) return lists
-        val aisles = load(ctx)
-        for (list in sorted) {
+        val following = (0 until lists.length()).map { lists.getJSONObject(it) }.filter { it.optString("shopId").isNotEmpty() }
+        if (following.isEmpty()) return lists
+        val shops = shops(ctx)
+        for (list in following) {
+            val shop = shops.find { it.id == list.getString("shopId") }
+            if (shop == null) { list.remove("shopId"); continue }
             val items = list.getJSONArray("items")
-            list.put("items", JSONArray((0 until items.length()).map { items.getJSONObject(it) }
-                .map { it to AisleMatcher.find(it.optString("text"), aisles) }
-                .sortedBy { (_, i) -> if (i < 0) aisles.size else i }
-                .map { (item, i) -> item.put("aisle", aisles.getOrNull(i)?.name ?: OTHER) }))
+            list.put("shop", shop.name).put("items", JSONArray((0 until items.length()).map { items.getJSONObject(it) }
+                .map { it to AisleMatcher.find(it.optString("text"), shop.aisles) }
+                .sortedBy { (_, i) -> if (i < 0) shop.aisles.size else i }
+                .map { (item, i) -> item.put("aisle", shop.aisles.getOrNull(i)?.name ?: OTHER) }))
         }
         return lists
     }
 
-    // ------------------------------------------------------------ the map
+    // ------------------------------------------------------------ the maps
 
-    fun map(ctx: Context): File? = File(ctx.filesDir, MAP).takeIf { it.exists() }
+    /** Photos stay on this Portal: they're too big to sync or put in a backup code. */
+    private fun mapFile(ctx: Context, shop: Shop) = File(ctx.filesDir, "store_map_${shop.id}.jpg")
+
+    fun map(ctx: Context, shopId: String): File? = mapFile(ctx, shop(ctx, shopId)).takeIf { it.exists() }
 
     /** Saves a JPEG, or removes the map when [b64] is empty. */
-    fun setMap(ctx: Context, b64: String): String {
-        val file = File(ctx.filesDir, MAP)
+    fun setMap(ctx: Context, shopId: String, b64: String): String {
+        val file = mapFile(ctx, shop(ctx, shopId))
         if (b64.isEmpty()) file.delete() else {
             val bytes = runCatching { Base64.decode(b64, Base64.DEFAULT) }.getOrNull()
             if (bytes == null || bytes.size < 3 || bytes[0] != 0xFF.toByte() || bytes[1] != 0xD8.toByte())
@@ -139,9 +184,9 @@ object Aisles {
     }
 
     /** Asks the AI to turn the map into aisles. Only a suggestion: nothing is saved. */
-    fun readMap(ctx: Context): String {
-        val file = map(ctx) ?: throw IllegalArgumentException("add a photo of the store map first")
-        val current = load(ctx)
+    fun readMap(ctx: Context, shopId: String): String {
+        val file = map(ctx, shopId) ?: throw IllegalArgumentException("add a photo of the store map first")
+        val current = shop(ctx, shopId).aisles
         val prompt = """
             The photo is a map, layout or aisle sign list of one supermarket.
             List its aisles in the order a shopper would walk them from the entrance.
