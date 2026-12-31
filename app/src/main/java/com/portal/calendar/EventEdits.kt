@@ -62,7 +62,7 @@ object EventEdits {
         val now = System.currentTimeMillis()
         val out = JSONArray()
         App.instance.lastEvents.filter { it.end > now }
-            .distinctBy { if (it.recurring) it.uid else it } // a series once, at its next date
+            .distinctBy { if (it.recurring) it.uid + it.title else it } // a series once, at its next date
             .take(limit).forEach {
             out.put(json(it).put("uid", it.uid).put("feed", it.feedName).put("recurring", it.recurring)
                 .put("color", String.format("#%06X", 0xFFFFFF and it.color)).put("canChange", canChange(ctx, it)))
