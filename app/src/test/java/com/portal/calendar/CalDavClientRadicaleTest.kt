@@ -256,18 +256,18 @@ class CalDavClientRadicaleTest {
         val start = Instant.parse("2026-11-03T15:00:00Z").toEpochMilli()
         val uid = client().addEvent(emptyHref, "Dentist", start, start + 3_600_000, false)
         val later = IcsText.Timing(start + 7_200_000, start + 9_000_000, false)
-        assertTrue(client().editByUid(listOf(familyHref, emptyHref), uid, "Dentist, moved", later))
+        assertTrue(client().editByUid(listOf(familyHref, emptyHref), uid, "Dentist, moved", "Dentist", later))
         val e = Biweekly.parse(client().fetchIcs(emptyHref, winStart, winEnd)).first().events.single()
         assertEquals("Dentist, moved", e.summary.value)
         assertEquals(later.start, e.dateStart.value.time)
         assertEquals(later.end, e.dateEnd.value.time)
-        assertFalse(client().editByUid(listOf(familyHref, emptyHref), "no-such-event", "x", null))
+        assertFalse(client().editByUid(listOf(familyHref, emptyHref), "no-such-event", "x", "y", null))
     }
 
     @Test fun aWeeklyEventIsAcceptedAndCanBeRenamed() {
         val start = Instant.parse("2026-11-03T15:00:00Z").toEpochMilli()
         val uid = client().addEvent(emptyHref, "Club", start, start + 3_600_000, false, IcsText.Repeat.WEEKLY)
-        assertTrue(client().editByUid(listOf(emptyHref), uid, "Chess club", null))
+        assertTrue(client().editByUid(listOf(emptyHref), uid, "Chess club", "Club", null))
         val e = Biweekly.parse(client().fetchIcs(emptyHref, winStart, winEnd)).first().events.single()
         assertEquals("Chess club", e.summary.value)
         assertTrue(e.recurrenceRule != null)

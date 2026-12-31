@@ -1,5 +1,6 @@
 package com.portal.calendar
 
+import biweekly.Biweekly
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -47,10 +48,17 @@ object IcsText {
     }
 
     /**
-     * [ics] with its event renamed and, if [timing] is given, moved. Every other line
-     * (places, invitations, reminders…) is kept exactly as it was.
+     * [ics] with its event renamed if [title] is given and moved if [timing] is. Every other
+     * line (places, invitations, reminders…) is kept exactly as it was. In a series, single
+     * dates that were given a name of their own keep it: see [renames].
      */
-    fun edit(ics: String, title: String, timing: Timing?, zone: ZoneId, now: Long): String {
+    fun edit(ics: String, title: String?, oldTitle: String, timing: Timing?, zone: ZoneId, now: Long): String {
+        // In file order, the same order as the BEGIN:VEVENT lines below.
+        val events = Biweekly.parse(ics).all().flatMap { it.events }
+        val main = events.firstOrNull { it.recurrenceId == null }?.summary?.value
+        val rename = events.map { title != null && renames(it.recurrenceId == null, it.summary?.value, main, oldTitle) }
+        if (timing == null && true !in rename || events.isEmpty()) throw IllegalArgumentException(CHANGED)
+        var index = -1
         val stack = ArrayList<String>()
         val out = StringBuilder()
         val event = StringBuilder()
@@ -61,20 +69,25 @@ object IcsText {
             val value = line.substringAfter(':').trim()
             val inEvent = stack.lastOrNull() == "VEVENT"
             val into = if ("VEVENT" in stack) event else out
+            if (name == "BEGIN" && value.equals("VEVENT", true)) index++
+            val renamed = rename.getOrElse(index) { false }
             when {
+                inEvent && !renamed && timing == null && name != "BEGIN" && name != "END" -> into.append(raw).append("\r\n")
                 name == "BEGIN" -> { stack.add(value.uppercase(Locale.US)); into.append(raw).append("\r\n") }
                 name == "END" && inEvent -> {
                     stack.removeAt(stack.size - 1)
-                    val fresh = listOf("DTSTAMP:" + utc(now), "LAST-MODIFIED:" + utc(now),
-                        "SEQUENCE:${sequence + 1}", "SUMMARY:" + escape(title)) +
-                        (timing?.let { times(it, zone) } ?: emptyList())
+                    val fresh = ArrayList<String>()
+                    if (renamed || timing != null)
+                        fresh += listOf("DTSTAMP:" + utc(now), "LAST-MODIFIED:" + utc(now), "SEQUENCE:${sequence + 1}")
+                    if (renamed) fresh += "SUMMARY:" + escape(title!!)
+                    if (timing != null) fresh += times(timing, zone)
                     out.append(fresh.joinToString("") { fold(it) }).append(event).append(raw).append("\r\n")
                     event.setLength(0)
                     sequence = 0
                 }
                 name == "END" -> { stack.dropLastEntry(); into.append(raw).append("\r\n") }
                 inEvent && name == "SEQUENCE" -> sequence = value.toIntOrNull() ?: 0
-                inEvent && name in listOf("DTSTAMP", "LAST-MODIFIED", "SUMMARY") -> {}
+                inEvent && (name in listOf("DTSTAMP", "LAST-MODIFIED") || renamed && name == "SUMMARY") -> {}
                 inEvent && timing != null && name in listOf("DTSTART", "DTEND", "DURATION") -> {}
                 inEvent && timing != null && name in listOf("RRULE", "RDATE", "RECURRENCE-ID") ->
                     throw IllegalArgumentException("a repeating event can only be renamed here")
@@ -83,6 +96,15 @@ object IcsText {
         }
         return out.toString()
     }
+
+    const val CHANGED = "that event has changed, so refresh and try again"
+
+    /**
+     * Whether renaming a series also renames this part of it. The main event always is. A single
+     * changed date is only if it has the series' name, now ([mainTitle]) or as the board last saw it.
+     */
+    fun renames(isMain: Boolean, title: String?, mainTitle: String?, oldTitle: String): Boolean =
+        isMain || title.orEmpty().trim().let { it == mainTitle?.trim() || it == oldTitle }
 
     // List.removeLast() resolves to a JDK 21 method that older Androids don't have.
     private fun ArrayList<String>.dropLastEntry() { if (isNotEmpty()) removeAt(size - 1) }

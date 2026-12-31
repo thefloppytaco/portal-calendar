@@ -28,7 +28,9 @@ data class EventInstance(
     /** True for any occurrence of a repeating series (deleting removes all). */
     val recurring: Boolean = false,
     /** Text color for anywhere [color] is a solid fill behind this event's text. */
-    val textColor: Int = Color.WHITE
+    val textColor: Int = Color.WHITE,
+    /** The feed this was read from, so an edit goes to this copy and not to a guest's copy. */
+    val feed: FeedConfig? = null
 )
 
 /**
@@ -164,7 +166,7 @@ class SyncManager(private val ctx: Context, private val store: ConfigStore) {
                     // Edited single instance: add as-is (part of a series).
                     val s = ds.value.time
                     if (s + durMs >= windowStart && s <= windowEnd)
-                        out.add(EventInstance(s, s + durMs, allDay, title, loc, feed.name, feed.color, evUid, true, textColor))
+                        out.add(EventInstance(s, s + durMs, allDay, title, loc, feed.name, feed.color, evUid, true, textColor, feed))
                     continue
                 }
 
@@ -172,7 +174,7 @@ class SyncManager(private val ctx: Context, private val store: ConfigStore) {
                 if (!recurring) {
                     val s = ds.value.time
                     if (s + durMs >= windowStart && s <= windowEnd)
-                        out.add(EventInstance(s, s + durMs, allDay, title, loc, feed.name, feed.color, evUid, false, textColor))
+                        out.add(EventInstance(s, s + durMs, allDay, title, loc, feed.name, feed.color, evUid, false, textColor, feed))
                 } else {
                     val skips = e.uid?.value?.let { overridden[it] }
                     // Honors RRULE + RDATE + EXDATE. Expand in the EVENT's own
@@ -189,12 +191,12 @@ class SyncManager(private val ctx: Context, private val store: ConfigStore) {
                         if (occ.time > windowEnd) break
                         if (occ.time + durMs < windowStart) continue
                         if (skips?.contains(occ.time) == true) continue
-                        out.add(EventInstance(occ.time, occ.time + durMs, allDay, title, loc, feed.name, feed.color, evUid, true, textColor))
+                        out.add(EventInstance(occ.time, occ.time + durMs, allDay, title, loc, feed.name, feed.color, evUid, true, textColor, feed))
                     }
                 }
             }
         }
-        return EventEdits.apply(ctx, out)
+        return EventEdits.apply(ctx, feed, out)
     }
 
     /**

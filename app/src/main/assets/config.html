@@ -1146,7 +1146,7 @@ async function loadUpcoming(){
 function renderUpcoming(list){
   upcoming = list;
   document.getElementById('upBox').innerHTML = list.map((e, i) => {
-    const d = new Date(e.start);
+    const d = new Date(e.local);
     const when = d.toLocaleDateString([], {weekday:'short', day:'numeric', month:'short'}) +
       (e.allDay ? '' : ', ' + d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}));
     return `<div class="cal-row">
@@ -1173,7 +1173,7 @@ function editEvent(i){
   show('evMsg', e && e.recurring ? 'This repeats, so only the name can change, on every date.' : '', true);
   el('evDur').querySelectorAll('.own').forEach(o => o.remove());
   if (!e) return;
-  const d = new Date(e.start), mins = Math.round((e.end - e.start) / 60000);
+  const d = new Date(e.local), mins = Math.round((e.end - e.start) / 60000);
   el('evDate').value = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
   el('evAllDay').checked = e.allDay;
   toggleAllDay();
@@ -1212,7 +1212,7 @@ async function addEvent(){
   try {
     const r = await fetch('/api/event', {method:'POST',
       body: JSON.stringify({title, date, time, durationMins, allDay,
-        ...(ev ? {uid: ev.uid, was: ev.start} : {repeat: document.getElementById('evRepeat').value})})});
+        ...(ev ? {uid: ev.uid, was: ev.start, feed: ev.feed} : {repeat: document.getElementById('evRepeat').value})})});
     const body = await r.json();
     if (!r.ok) throw new Error(body.error || 'failed');
     if (ev) { editEvent(null); loadUpcoming(); return show('evMsg', '✓ Saved', true); }
