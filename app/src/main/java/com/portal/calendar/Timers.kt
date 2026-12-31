@@ -93,7 +93,7 @@ object Timers {
             .putExtra(EXTRA_TIMERS, true)
             .putExtra(EventAlarm.EXTRA_DUE, listOfNotNull(next).map { due(it).encoded }.toTypedArray()), PendingIntent.FLAG_UPDATE_CURRENT)
         if (next == null) am.cancel(ring)
-        else am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.end, ring)
+        else am.setAlarmClock(AlarmManager.AlarmClockInfo(next.end, null), ring) // never delayed or spaced out
     }
 
     private fun due(t: KitchenTimer) = EventAlarmPlan.Due(EventAlarmPlan.Kind.TIMER, t.label, t.end)
