@@ -948,6 +948,12 @@ async function toggleEffects(){
   } catch(e){ t.checked = !t.checked; msg(e.message, false); }
 }
 
+// Browsers save a time after each typed digit; redrawing the field then would cut the typing short.
+function typingTime(boxId){
+  const a = document.activeElement;
+  return !!a && a.type === 'time' && document.getElementById(boxId).contains(a);
+}
+
 function applyAlarm(st){
   document.getElementById('alarmToggle').checked = st.enabled;
   document.getElementById('alarmPerm').style.display = st.enabled && st.needsPermission ? 'block' : 'none';
@@ -964,7 +970,7 @@ function applyAlarm(st){
   el('alarmChoresNote').textContent = s.choresTab ? 'Set the times under each chore in the Chores tab.' : 'The Chores tab is off, so these stay quiet.';
   el('alarmRoutinesNote').textContent = s.routinesTab ? '' : 'The Routines tab is off, so these stay quiet.';
   el('alarmTimes').style.display = s.routines ? 'grid' : 'none';
-  el('alarmTimes').innerHTML = '<span></span><span>Start</span><span>Done by</span>' +
+  if (!typingTime('alarmTimes')) el('alarmTimes').innerHTML = '<span></span><span>Start</span><span>Done by</span>' +
     ['morning', 'afternoon', 'evening'].map(p => `<span>${p[0].toUpperCase() + p.slice(1)}</span>` +
       ['Start', 'End'].map(e => `<input type="time" value="${esc(s[p + e])}" aria-label="${p} ${e === 'Start' ? 'start' : 'done by'}"
         onchange="setAlarm({'${p + e}': this.value})">`).join('')).join('');
@@ -1447,7 +1453,7 @@ function renderChores(){
 
   // Chore list
   const dayNames = ['','Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-  document.getElementById('choreBox').innerHTML = (st.chores || []).map(c => {
+  if (!typingTime('choreBox')) document.getElementById('choreBox').innerHTML = (st.chores || []).map(c => {
     const days = c.oneTime ? ('One time · ' + (c.date || ''))
       : (c.days || []).length === 7 ? 'Every day'
       : (c.days || []).map(d => dayNames[d]).join(' ');

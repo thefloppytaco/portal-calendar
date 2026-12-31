@@ -11,6 +11,9 @@ object EventAlarmPlan {
      */
     const val GRACE_MS = 2 * 60_000L
 
+    /** An alarm arriving later than this was let loose by a clock change; Android's own delays are shorter. */
+    private const val LATE_MS = 15 * 60_000L
+
     /** What an alarm is for, in the order the alarm screen lists them. */
     enum class Kind(val heading: String) {
         TEST(""), CALENDAR("📅 Calendar"), CHORE("⭐ Chores"), ROUTINE("✅ Routines")
@@ -40,6 +43,9 @@ object EventAlarmPlan {
         // The same event is often on several family members' calendars: name it once.
         return Ring(at, due.filter { it.at == at }.map { it.due }.distinct())
     }
+
+    /** Whether an alarm set for [at] should sound when it arrives at [now]. */
+    fun stillRings(at: Long, lastRung: Long, now: Long) = at != lastRung && now - at < LATE_MS
 
     /** Timed events on calendars not in [offCalendars]. All-day events never ring. */
     fun events(events: List<EventInstance>, offCalendars: Set<String>): List<Item> =
