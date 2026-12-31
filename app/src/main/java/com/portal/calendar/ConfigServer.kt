@@ -140,6 +140,10 @@ class ConfigServer(
             store.setPin(org.json.JSONObject(readBody(s)).optString("pin"))
             json("{\"enabled\":${store.pin().isNotEmpty()}}")
         }
+        s.uri == "/api/version" && s.method == Method.GET -> {
+            AppVersion.refresh()
+            json(AppVersion.statusJson(ctx))
+        }
         s.uri == "/api/weather" && s.method == Method.GET ->
             json(Weather.statusJson(ctx))
         s.uri == "/api/weather/search" && s.method == Method.POST ->
