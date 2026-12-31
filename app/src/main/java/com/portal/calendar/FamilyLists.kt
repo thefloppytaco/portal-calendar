@@ -13,14 +13,14 @@ import java.util.UUID
 object FamilyLists {
     private const val FILE = "lists.json"
 
-    fun json(ctx: Context): String = Data.readArray(ctx, FILE).toString()
+    fun json(ctx: Context): String = Aisles.arrange(ctx, Data.readArray(ctx, FILE)).toString()
 
     fun mutate(ctx: Context, action: JSONObject): String {
-        val out = Data.mutate(ctx, FILE) { arr -> apply(arr, action); arr.toString() }
+        Data.mutate(ctx, FILE) { arr -> apply(arr, action) }
         FamilySync.pushIfSpoke(ctx, "lists", action.toString())
         App.instance.notifyDataChanged()
         App.instance.kickTasksSync()
-        return out
+        return json(ctx)
     }
 
     private fun apply(arr: JSONArray, action: JSONObject) {
@@ -38,6 +38,7 @@ object FamilyLists {
                 if (name.isEmpty()) throw IllegalArgumentException("the list needs a name")
                 list(arr, action).put("name", name)
             }
+            "sortByAisle" -> list(arr, action).put("byAisle", action.getBoolean("on"))
             "deleteList" -> {
                 val id = action.getString("listId")
                 for (i in arr.length() - 1 downTo 0)
