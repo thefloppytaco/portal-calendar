@@ -424,13 +424,15 @@ class BoardController(private val baseCtx: Context) {
         Thread { Weather.maybeRefresh(ctx) }.start()
         App.instance.kickTasksSync(0)
         if (store.feeds().isEmpty()) {
-            events = emptyList()
+            events = Birthdays.events(ctx)
+            App.instance.lastEvents = events
             statusLine = "No calendars configured yet"
             renderAll()
             return
         }
         sync.requestSync { evs, problems ->
             if (stopped) return@requestSync // board rebuilt mid-sync — don't touch dead views
+            if (store.feeds().isEmpty()) return@requestSync // last calendar removed mid-sync
             events = evs
             App.instance.lastEvents = evs
             statusLine = if (problems.isEmpty())
@@ -1516,6 +1518,7 @@ class BoardController(private val baseCtx: Context) {
         birthdayText = TextView(ctx).apply {
             textSize = 15f
             setTextColor(INK)
+            maxLines = 3
         }
         side.addView(birthdayText, lpMatchWrap(top = dp(8)))
         side.addView(legendList, lpMatchWrap(top = dp(8)))
@@ -1856,7 +1859,7 @@ class BoardController(private val baseCtx: Context) {
 
     /** Calendar tab shows either the board or the first-run QR panel. */
     private fun updateEmptyState() {
-        val empty = store.feeds().isEmpty()
+        val empty = store.feeds().isEmpty() && events.isEmpty() // birthdays need no feed
         val cal = currentTab == 0
         weekPanel.visibility = if (cal && !empty) View.VISIBLE else View.GONE
         setupPanel.visibility = if (cal && empty) View.VISIBLE else View.GONE
