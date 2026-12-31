@@ -45,13 +45,28 @@ object Writers {
         else prefs(ctx).edit().remove("write_target").apply()
     }
 
-    fun addEvent(ctx: Context, title: String, start: Long, end: Long, allDay: Boolean) {
+    fun addEvent(ctx: Context, title: String, start: Long, end: Long, allDay: Boolean,
+                 repeat: IcsText.Repeat = IcsText.Repeat.NEVER) {
         val t = target(ctx)
             ?: throw IllegalArgumentException("connect iCloud, CalDAV or Google first (Two-way sync card)")
         when (t.kind) {
-            "icloud" -> CalDav.addEventTo(ctx, t.id, title, start, end, allDay)
-            "google" -> GoogleCal.addEvent(ctx, t.id, title, start, end, allDay)
+            "icloud" -> CalDav.addEventTo(ctx, t.id, title, start, end, allDay, repeat)
+            "google" -> GoogleCal.addEvent(ctx, t.id, title, start, end, allDay, repeat)
         }
+    }
+
+    /**
+     * Changes [ev] in the calendar it was read from. An invitation puts copies with the same UID
+     * on the guests' calendars, and changing one of those would leave the real event as it was.
+     * So if the account it most likely lives on fails, this throws instead of trying the other.
+     * False if no connected account holds it.
+     */
+    fun editEvent(ctx: Context, ev: EventInstance, title: String?, timing: IcsText.Timing?): Boolean {
+        val feedUrl = ev.feed?.url.orEmpty()
+        if (ev.feed?.source == "caldav") return CalDav.editByUid(ctx, feedUrl, ev.uid, title, ev.title, timing)
+        val google = { GoogleCal.isConnected(ctx) && GoogleCal.editByUid(ctx, feedUrl, ev.uid, title, ev.title, timing) }
+        val caldav = { CalDav.isConnected(ctx) && CalDav.editByUid(ctx, null, ev.uid, title, ev.title, timing) }
+        return if ("://calendar.google.com/" in feedUrl) google() || caldav() else caldav() || google()
     }
 
     /**
