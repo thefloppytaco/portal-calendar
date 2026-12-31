@@ -8,29 +8,35 @@ import java.io.File
 import java.util.UUID
 
 /** One aisle or section of the shop, and the words that put an item there. */
-data class Aisle(val name: String, val words: List<String>)
+data class Aisle(val name: String, val words: List<String>) {
+    /** Split once, as every item on a list is compared with all of them. */
+    val phrases by lazy { words.map(AisleMatcher::tokens).filter { it.isNotEmpty() } }
+}
 
 /** Works out which aisle an item belongs to. No Android here, so it can be unit tested. */
 object AisleMatcher {
+    private val SEPARATORS = Regex("[^\\p{L}\\p{M}\\p{N}]+")
+    private val KEPT = setOf("frozen", "tinned", "canned")
+
     /**
      * Index of the aisle for [text], or -1. The longest matching phrase wins ("peanut butter"
      * beats "butter"), then the one nearest the end ("apple juice" is juice, not an apple).
+     * How it's kept matters more than what it is: "frozen chicken breast" is with the frozen food.
      */
     fun find(text: String, aisles: List<Aisle>): Int {
         val item = tokens(text)
         var best = -1
-        var bestLength = 0
+        var bestSize = 0
         var bestEnd = 0
         aisles.forEachIndexed { index, aisle ->
-            for (word in aisle.words) {
-                val phrase = tokens(word)
-                if (phrase.isEmpty()) continue
+            for (phrase in aisle.phrases) {
                 val start = (item.size - phrase.size downTo 0).firstOrNull {
                     item.subList(it, it + phrase.size) == phrase
                 } ?: continue
                 val end = start + phrase.size
-                if (phrase.size > bestLength || (phrase.size == bestLength && end > bestEnd)) {
-                    best = index; bestLength = phrase.size; bestEnd = end
+                val size = phrase.size + if (phrase.any { it in KEPT }) 100 else 0
+                if (size > bestSize || (size == bestSize && end > bestEnd)) {
+                    best = index; bestSize = size; bestEnd = end
                 }
             }
         }
@@ -40,7 +46,7 @@ object AisleMatcher {
     /** Moves an item to another aisle for good, forgetting where it was put before. */
     fun learn(text: String, to: Int, aisles: List<Aisle>): List<Aisle> {
         val phrase = tokens(text)
-        if (phrase.isEmpty()) return aisles
+        if (phrase.isEmpty()) throw IllegalArgumentException("\"$text\" has no word to remember it by")
         return aisles.mapIndexed { i, a ->
             val others = a.words.filter { tokens(it) != phrase }
             a.copy(words = if (i == to) others + phrase.joinToString(" ") else others)
@@ -49,12 +55,14 @@ object AisleMatcher {
 
     /** Lower-case words without amounts or plurals: "2 x Tomatoes (500g)" is just "tomato". */
     fun tokens(text: String): List<String> =
-        text.lowercase().replace("'", "").replace("’", "").split(Regex("[^\\p{L}\\p{N}]+"))
-            .filter { it.length > 1 && !it[0].isDigit() }.map(::singular)
+        text.lowercase().replace("'", "").replace("’", "").split(SEPARATORS)
+            // One letter is a unit or an "x", but in Chinese, Japanese and Korean it can be the whole word.
+            .filter { it.isNotEmpty() && (it.length > 1 || it[0] >= '\u2E80') && !it[0].isDigit() }.map(::singular)
 
     private fun singular(w: String) = when {
         w.length < 4 || w.endsWith("ss") -> w
-        w.endsWith("ies") -> w.dropLast(3) + "y"
+        w.endsWith("ies") && w.length > 4 -> w.dropLast(3) + "y"
+        w.endsWith("ie") -> w.dropLast(2) + "y" // so "cookie" matches "cookies"
         listOf("oes", "ches", "shes", "xes", "sses").any { w.endsWith(it) } -> w.dropLast(2)
         w.endsWith("s") -> w.dropLast(1)
         else -> w
@@ -113,15 +121,20 @@ object Aisles {
         val shops = when (action.getString("action")) {
             "addShop" -> {
                 if (all.size >= MAX_SHOPS) throw IllegalArgumentException("that's too many shops")
-                all + Shop(UUID.randomUUID().toString(), named(action.getString("name")), DEFAULTS)
+                // The id goes along to the hub, so the shop is the same one on every Portal.
+                val id = UUID.fromString(action.optString("id").ifEmpty { UUID.randomUUID().toString() }).toString()
+                if (all.any { it.id == id }) throw IllegalArgumentException("that shop has already been added")
+                action.put("id", id)
+                all + Shop(id, named(action.getString("name")), DEFAULTS)
             }
             "deleteShop" -> {
                 if (all.size == 1) throw IllegalArgumentException("keep at least one shop")
-                val s = shop(ctx, action.getString("shopId"))
-                mapFile(ctx, s).delete()
-                all - s
+                all - shop(ctx, action.getString("shopId"))
             }
             "save" -> change { s ->
+                // "base" is what the page started from; without it, the save always goes through.
+                if (action.optJSONArray("base")?.let { parse(it) != s.aisles } == true)
+                    throw IllegalArgumentException("someone else changed this shop, so reload the page and try again")
                 val new = parse(action.getJSONArray("aisles"))
                 if (new.isEmpty()) throw IllegalArgumentException("add at least one aisle")
                 if (new.size > MAX_AISLES) throw IllegalArgumentException("that's too many aisles")
@@ -139,6 +152,7 @@ object Aisles {
             else -> throw IllegalArgumentException("unknown action")
         }
         Data.writeArray(ctx, FILE, JSONArray(shops.map(::toJson)))
+        dropOldMaps(ctx)
         FamilySync.pushIfSpoke(ctx, "aisles", action.toString())
         App.instance.notifyDataChanged()
         return json(ctx)
@@ -167,6 +181,12 @@ object Aisles {
 
     /** Photos stay on this Portal: they're too big to sync or put in a backup code. */
     private fun mapFile(ctx: Context, shop: Shop) = File(ctx.filesDir, "store_map_${shop.id}.jpg")
+
+    /** Deletes the photos of shops that have been removed, here or on another Portal. */
+    fun dropOldMaps(ctx: Context) {
+        val current = shops(ctx).map { mapFile(ctx, it).name }
+        ctx.filesDir.listFiles()?.filter { it.name.startsWith("store_map_") && it.name !in current }?.forEach { it.delete() }
+    }
 
     fun map(ctx: Context, shopId: String): File? = mapFile(ctx, shop(ctx, shopId)).takeIf { it.exists() }
 
@@ -213,48 +233,74 @@ object Aisles {
     fun merge(current: List<Aisle>, found: List<Suggested>): List<Aisle> {
         val left = current.associateByTo(LinkedHashMap()) { it.name }
         val placed = found.filter { it.name.isNotEmpty() }.distinctBy { it.name.lowercase() }.take(MAX_AISLES).map { f ->
-            Aisle(f.name, (f.sections.flatMap { left.remove(it)?.words.orEmpty() } + f.words).distinct())
+            val sections = f.sections + current.map { it.name }.filter { it.equals(f.name, ignoreCase = true) }
+            Aisle(f.name, (sections.flatMap { left.remove(it)?.words.orEmpty() } + f.words).distinct())
         }
-        val names = placed.map { it.name.lowercase() }
-        return placed + left.values.filter { it.name.lowercase() !in names }
+        return placed + left.values
     }
 
     private fun aisle(name: String, words: String) = Aisle(name, words.split(", "))
 
     val DEFAULTS = listOf(
-        aisle("Fruit & veg", "fruit, vegetable, veg, apple, banana, orange, lemon, lime, grape, berry, strawberry, " +
-            "blueberry, raspberry, melon, mango, pear, peach, plum, kiwi, pineapple, avocado, tomato, potato, onion, " +
-            "garlic, ginger, carrot, broccoli, cauliflower, cabbage, spinach, lettuce, salad, cucumber, pepper, chilli, " +
-            "courgette, zucchini, aubergine, eggplant, mushroom, celery, leek, kale, sweetcorn, pumpkin, squash, " +
-            "beetroot, radish, asparagus, green bean, spring onion, coriander, cilantro, parsley, mint, basil, okra"),
-        aisle("Bakery", "bread, loaf, roll, bun, bagel, wrap, tortilla, pitta, pita, naan, croissant, muffin, crumpet, " +
-            "cake, doughnut, donut, pastry, baguette, sourdough, pancake"),
-        aisle("Meat & fish", "meat, chicken, beef, lamb, pork, bacon, ham, sausage, mince, steak, turkey, duck, burger, " +
-            "salami, fish, salmon, cod, prawn, shrimp, haddock, chicken breast, chicken thigh"),
-        aisle("Dairy & eggs", "milk, cheese, butter, yoghurt, yogurt, cream, egg, margarine, cheddar, mozzarella, feta, " +
-            "custard, oat milk, almond milk, soya milk, cream cheese, sour cream, hummus, tofu"),
-        aisle("Tins & jars", "tin, canned, soup, baked bean, bean, chickpea, lentil, chopped tomato, tinned tomato, " +
-            "coconut milk, sweetcorn tin, tuna, olive, pickle, gherkin, passata, pasta sauce, tomato puree, pesto"),
-        aisle("Pasta, rice & world foods", "pasta, spaghetti, penne, macaroni, lasagne, noodle, rice, couscous, quinoa, " +
-            "curry paste, soy sauce, taco, poppadom"),
-        aisle("Oils, sauces & spices", "oil, vinegar, ketchup, mayonnaise, mayo, mustard, sauce, gravy, stock cube, stock, " +
-            "salt, black pepper, spice, cumin, turmeric, paprika, cinnamon, curry powder, herb, dressing, garlic powder"),
-        aisle("Baking", "flour, sugar, baking powder, yeast, vanilla, icing, cocoa, baking soda, sprinkle, raisin, almond, " +
-            "walnut, chocolate chip, food colouring"),
-        aisle("Breakfast & spreads", "cereal, porridge, oat, granola, muesli, cornflake, weetabix, jam, honey, marmalade, " +
-            "peanut butter, nutella, chocolate spread, maple syrup, syrup"),
-        aisle("Snacks & sweets", "crisp, chip, chocolate, sweet, candy, biscuit, cookie, cracker, popcorn, nut, snack, " +
-            "cereal bar, rice cake, chewing gum"),
-        aisle("Drinks", "water, juice, squash drink, cola, coke, lemonade, tea, coffee, tea bag, drink, smoothie, " +
-            "sparkling water, hot chocolate, orange juice, apple juice"),
-        aisle("Frozen", "frozen, ice cream, ice, fish finger, frozen pea, pea, oven chip, pizza, ice lolly, waffle, nugget, " +
-            "frozen pizza"),
-        aisle("Household", "toilet roll, toilet paper, kitchen roll, tissue, washing up liquid, washing powder, detergent, " +
-            "fabric softener, bleach, bin bag, bin liner, sponge, foil, cling film, baking paper, dishwasher tablet, " +
-            "cleaner, cleaning, battery, light bulb, candle, napkin"),
-        aisle("Toiletries & health", "shampoo, conditioner, soap, shower gel, toothpaste, toothbrush, deodorant, razor, " +
-            "hand wash, sun cream, plaster, paracetamol, ibuprofen, vitamin, mouthwash, cotton wool, face cream, medicine"),
-        aisle("Baby & pets", "nappy, diaper, baby wipe, wipe, baby food, formula, baby milk, cat food, dog food, cat litter, " +
-            "pet food, dog treat"),
+        aisle("Fruit & veg", "fruit, vegetable, veg, apple, banana, orange, clementine, satsuma, tangerine, " +
+            "nectarine, grapefruit, lemon, lime, grape, berry, strawberry, blueberry, raspberry, blackberry, " +
+            "cranberry, cherry, melon, watermelon, mango, pear, peach, plum, fig, kiwi, pineapple, avocado, tomato, " +
+            "potato, onion, scallion, garlic, ginger, carrot, parsnip, turnip, swede, broccoli, cauliflower, " +
+            "cabbage, brussels sprout, spinach, lettuce, rocket, arugula, salad, cucumber, pepper, chilli, " +
+            "jalapeno, courgette, zucchini, aubergine, eggplant, mushroom, celery, leek, kale, collard green, " +
+            "sweetcorn, corn on the cob, baby corn, pumpkin, butternut squash, beetroot, radish, asparagus, " +
+            "green bean, runner bean, bean sprout, mangetout, snow pea, snap pea, spring onion, coriander, " +
+            "cilantro, parsley, mint, basil, okra"),
+        aisle("Bakery", "bread, loaf, roll, bun, bagel, wrap, tortilla, pitta, pita, naan, croissant, brioche, " +
+            "muffin, crumpet, scone, cake, pie, doughnut, donut, pastry, hot dog bun, hot dog roll, baguette, " +
+            "sourdough, pancake"),
+        aisle("Meat & fish", "meat, chicken, beef, lamb, pork, bacon, ham, gammon, sausage, chorizo, pepperoni, " +
+            "hot dog, mince, steak, turkey, duck, liver, burger, salami, fish, salmon, cod, prawn, shrimp, crab, " +
+            "lobster, mackerel, trout, meatball, haddock"),
+        aisle("Dairy & eggs", "milk, buttermilk, cheese, butter, yoghurt, yogurt, cream, creme fraiche, " +
+            "crème fraîche, half and half, coffee creamer, egg, margarine, cheddar, mozzarella, parmesan, brie, " +
+            "halloumi, feta, quiche, custard, oat milk, almond milk, soya milk, coconut yoghurt, hummus, houmous, " +
+            "philadelphia, tofu"),
+        aisle("Tins & jars", "tinned, canned, tin of, tin tomato, soup, baked bean, bean, chickpea, lentil, " +
+            "chopped tomato, crushed tomato, dried tomato, coconut milk, tuna, sardine, spam, olive, pickle, " +
+            "pickled onion, gherkin, passata, pasta sauce, tomato puree, tomato paste, pesto"),
+        aisle("Pasta, rice & world foods", "pasta, spaghetti, penne, fusilli, macaroni, macaroni cheese, " +
+            "mac and cheese, lasagne, lasagna, noodle, ramen, rice, couscous, quinoa, curry paste, soy sauce, taco, " +
+            "salsa, poppadom"),
+        aisle("Oils, sauces & spices", "oil, vinegar, ketchup, mayonnaise, mayo, mustard, sauce, gravy, stock cube, " +
+            "stock, broth, salt, black pepper, ground pepper, spice, seasoning, cumin, turmeric, paprika, cinnamon, " +
+            "oregano, thyme, nutmeg, bay leaf, bay leave, chilli powder, curry powder, garlic powder, onion powder, " +
+            "chilli flake, ground ginger, herb, dried basil, dried parsley, dressing, salad cream, tahini"),
+        aisle("Baking", "flour, cornflour, cornstarch, sugar, baking powder, yeast, vanilla, icing, cocoa, " +
+            "cocoa powder, baking soda, bicarbonate of soda, sprinkle, raisin, sultana, ground almond, " +
+            "condensed milk, evaporated milk, cake mix, chocolate chip, food colouring"),
+        aisle("Breakfast & spreads", "cereal, porridge, oat, oatmeal, granola, muesli, cornflake, corn flake, " +
+            "cheerio, rice krispies, weetabix, jam, jelly, honey, marmalade, lemon curd, marmite, peanut butter, " +
+            "almond butter, nutella, chocolate spread, maple syrup, syrup"),
+        aisle("Snacks & sweets", "crisp, chip, chocolate, sweet, candy, biscuit, digestive, cookie, " +
+            "chocolate chip cookie, oreo, cracker, pretzel, popcorn, nut, peanut, cashew, almond, walnut, snack, " +
+            "cereal bar, granola bar, rice cake, jaffa cake, cheese puff, marshmallow, haribo, gummy bear, " +
+            "fruit pastille, chewing gum"),
+        aisle("Drinks", "water, juice, squash, cola, coke, pepsi, sprite, soda, cream soda, lemonade, tonic, tea, " +
+            "teabag, coffee, coffee bean, drink, smoothie, hot chocolate, ginger ale, ginger beer, beer, lager, " +
+            "cider, wine, prosecco, whisky, rum, fanta, ribena, vodka, gin"),
+        aisle("Frozen", "frozen, ice cream, ice, sorbet, popsicle, fish finger, pea, hash brown, french fry, " +
+            "tater tot, oven chip, pizza, ice lolly, waffle, nugget"),
+        aisle("Household", "toilet roll, loo roll, toilet paper, kitchen roll, paper towel, kitchen towel, tissue, " +
+            "washing up liquid, fairy liquid, dish soap, washing powder, detergent, laundry, washing capsule, " +
+            "fabric softener, fabric conditioner, dryer sheet, bleach, bin bag, trash bag, garbage bag, " +
+            "freezer bag, sandwich bag, ziploc, bin liner, sponge, foil, cling film, plastic wrap, baking paper, " +
+            "parchment paper, paper plate, dishwasher, dishwasher tablet, dishwasher salt, cleaner, cleaning, " +
+            "cleaning wipe, disinfectant wipe, toilet duck, rubber glove, battery, light bulb, candle, match, " +
+            "napkin, cake tin, muffin tin, cupcake case, ice cube tray"),
+        aisle("Toiletries & health", "shampoo, conditioner, soap, shower gel, hair gel, body wash, toothpaste, " +
+            "toothbrush, floss, deodorant, razor, shaving foam, shaving cream, hand cream, hand wash, " +
+            "hand sanitizer, sun cream, suncream, sunscreen, face cream, antiseptic cream, nappy cream, " +
+            "moisturiser, face wipe, lip balm, makeup, bath salt, epsom salt, tea tree oil, plaster, band aid, " +
+            "paracetamol, ibuprofen, tylenol, calpol, vitamin, cough sweet, cough syrup, mouthwash, cotton wool, " +
+            "cotton bud, cotton pad, tampon, sanitary towel, medicine"),
+        aisle("Baby & pets", "nappy, diaper, baby wipe, wipe, baby food, formula, baby milk, baby rice, " +
+            "baby porridge, baby shampoo, cat food, dog food, puppy food, fish food, bird seed, cat litter, " +
+            "pet food, cat milk, cat treat, cat biscuit, dog treat, dog biscuit, dog chew, poo bag"),
     )
 }

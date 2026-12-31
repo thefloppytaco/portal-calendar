@@ -222,7 +222,10 @@ object FamilySync {
             }
         }
         if (birthdays) App.instance.notifyConfigChanged() // they are calendar events, so re-sync those too
-        if (changed) App.instance.onMain { App.instance.notifyDataChanged() }
+        if (changed) {
+            App.instance.onMain { App.instance.notifyDataChanged() }
+            Aisles.dropOldMaps(ctx)
+        }
     }
 
     /** Mirror-all: pull the hub's whole config bundle (feeds, theme, creds…), keeping local identity. */
