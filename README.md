@@ -41,8 +41,9 @@ other in step over Wi-Fi — no account, no cloud.
 - **…or any CalDAV server** — connect a CalDAV account (iCloud, or your own
   Nextcloud, Radicale, Baïkal, Fastmail…) and put its calendars on the board with one
   tap, no share link needed. See [Connecting a CalDAV server](#connecting-a-caldav-server).
-- **Two-way event create *and delete*** — add events from the board (`+ Add`) or the
-  setup page, and **remove an event by tapping it → 🗑 Remove**. Both write to the
+- **Two-way event create, *edit and delete*** — add events from the board (`+ Add`) or the
+  setup page, one-off or repeating, and **change or remove one by tapping it**. Repeating
+  events can be renamed but not moved. Both write to the
   *real* calendar (iCloud or any CalDAV server with a password, Google via its API
   with your own OAuth client), so changes sync to everyone's phones natively. (Remove
   shows only for events on a connected account; a deleted event stays hidden on the

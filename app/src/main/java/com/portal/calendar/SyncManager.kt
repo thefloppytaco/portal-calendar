@@ -197,7 +197,7 @@ class SyncManager(private val ctx: Context, private val store: ConfigStore) {
                 }
             }
         }
-        return out
+        return EventEdits.apply(ctx, out)
     }
 
     /**

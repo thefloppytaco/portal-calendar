@@ -278,8 +278,8 @@
     <div id="memMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="calendar">
-    <strong>Add an event</strong>
+  <div class="card" data-tab="calendar" id="eventCard">
+    <strong id="evHeading">Add an event</strong>
     <div id="eventOff" style="color:#737983;font-size:14px;margin-top:8px;">
       Connect iCloud, CalDAV or Google (Settings → Two-way sync) to add events from this page — they sync back to the family calendar on everyone's devices.
     </div>
@@ -311,11 +311,29 @@
           </select>
         </div>
       </div>
-      <label for="evCal">Calendar</label>
-      <select id="evCal" onchange="pickTarget()"></select>
-      <button style="width:100%;" onclick="addEvent()">Add to calendar</button>
+      <div id="evNewOnly">
+        <label for="evRepeat">Repeats</label>
+        <select id="evRepeat">
+          <option value="">Doesn't repeat</option>
+          <option value="daily">Every day</option>
+          <option value="weekly">Every week</option>
+          <option value="fortnightly">Every 2 weeks</option>
+          <option value="monthly">Every month</option>
+          <option value="yearly">Every year</option>
+        </select>
+        <label for="evCal">Calendar</label>
+        <select id="evCal" onchange="pickTarget()"></select>
+      </div>
+      <button style="width:100%;" id="evSave" onclick="addEvent()">Add to calendar</button>
+      <button class="ghost" style="width:100%;margin-top:8px;display:none;" id="evCancel" onclick="editEvent(null)">Cancel</button>
       <div id="evMsg" class="msgline"></div>
     </div>
+  </div>
+
+  <div class="card" data-tab="calendar">
+    <strong>Coming up</strong>
+    <div id="upBox" style="margin-top:8px;"></div>
+    <div id="upMsg" class="msgline"></div>
   </div>
 
   <div class="card" data-tab="calendar" id="aiImportCard" style="display:none;">
@@ -1361,6 +1379,71 @@ function toggleAllDay(){
     document.getElementById('evAllDay').checked ? 'none' : 'flex';
 }
 
+// ----- coming up: change or remove events -----
+let evEditing = null, upcoming = [];
+const pad2 = n => String(n).padStart(2, '0');
+
+async function loadUpcoming(){
+  try { renderUpcoming(await (await fetch('/api/events')).json()); }
+  catch(e){ show('upMsg', e.message, false); }
+}
+
+function renderUpcoming(list){
+  upcoming = list;
+  document.getElementById('upBox').innerHTML = list.map((e, i) => {
+    const d = new Date(e.start);
+    const when = d.toLocaleDateString([], {weekday:'short', day:'numeric', month:'short'}) +
+      (e.allDay ? '' : ', ' + d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}));
+    return `<div class="cal-row">
+      <div class="dot" style="background:${esc(e.color)};"></div>
+      <div class="grow"><div class="cal-name">${esc(e.title)}</div>
+        <div class="cal-url">${esc(when)} · ${esc(e.feed)}${e.recurring ? ' · repeats' : ''}</div></div>
+      ${e.canChange ? `<button class="ghost" style="flex:none;padding:8px 14px;" onclick="editEvent(${i})">Edit</button>
+      <button class="del" aria-label="Remove ${esc(e.title)}" onclick="removeEvent(${i})">✕</button>` : ''}
+    </div>`;
+  }).join('') || '<div class="empty">Nothing coming up</div>';
+}
+
+/** Puts an event into the form above, or with null goes back to adding a new one. */
+function editEvent(i){
+  const e = evEditing = i === null ? null : upcoming[i];
+  const el = id => document.getElementById(id);
+  el('evHeading').textContent = e ? 'Edit event' : 'Add an event';
+  el('evSave').textContent = e ? 'Save' : 'Add to calendar';
+  el('evCancel').style.display = e ? '' : 'none';
+  el('evNewOnly').style.display = e ? 'none' : '';
+  el('evTitle').value = e ? e.title : '';
+  // A repeating event can only be renamed.
+  ['evDate', 'evTime', 'evDur', 'evAllDay'].forEach(id => el(id).disabled = !!(e && e.recurring));
+  show('evMsg', e && e.recurring ? 'This repeats, so only the name can change, on every date.' : '', true);
+  el('evDur').querySelectorAll('.own').forEach(o => o.remove());
+  if (!e) return;
+  const d = new Date(e.start), mins = Math.round((e.end - e.start) / 60000);
+  el('evDate').value = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  el('evAllDay').checked = e.allDay;
+  toggleAllDay();
+  if (!e.allDay) {
+    el('evTime').value = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+    if (![...el('evDur').options].some(o => +o.value === mins))
+      el('evDur').insertAdjacentHTML('beforeend', `<option class="own" value="${mins}">${mins} min</option>`);
+    el('evDur').value = mins;
+  }
+  el('eventCard').scrollIntoView({behavior: 'smooth'});
+}
+
+async function removeEvent(i){
+  const e = upcoming[i];
+  if (!confirm(`Remove “${e.title}”${e.recurring ? ' on every date' : ''} from everyone's calendar?`)) return;
+  show('upMsg', 'Removing…', true);
+  try {
+    const r = await fetch('/api/event/delete', {method:'POST', body: JSON.stringify({uid: e.uid})});
+    const body = await r.json();
+    if (!r.ok) throw new Error(body.error || 'failed');
+    renderUpcoming(body); show('upMsg', '✓ Removed', true);
+    if (evEditing && evEditing.uid === e.uid) editEvent(null);
+  } catch(err){ show('upMsg', err.message, false); }
+}
+
 async function addEvent(){
   const title = document.getElementById('evTitle').value.trim();
   const date = document.getElementById('evDate').value;
@@ -1369,13 +1452,17 @@ async function addEvent(){
   const durationMins = parseInt(document.getElementById('evDur').value, 10);
   if (!title) return show('evMsg', 'Give the event a name', false);
   if (!date) return show('evMsg', 'Pick a date', false);
-  show('evMsg', 'Adding to the calendar…', true);
+  const ev = evEditing;
+  show('evMsg', ev ? 'Saving…' : 'Adding to the calendar…', true);
   try {
     const r = await fetch('/api/event', {method:'POST',
-      body: JSON.stringify({title, date, time, durationMins, allDay})});
+      body: JSON.stringify({title, date, time, durationMins, allDay,
+        ...(ev ? {uid: ev.uid, was: ev.start} : {repeat: document.getElementById('evRepeat').value})})});
     const body = await r.json();
     if (!r.ok) throw new Error(body.error || 'failed');
+    if (ev) { editEvent(null); loadUpcoming(); return show('evMsg', '✓ Saved', true); }
     document.getElementById('evTitle').value = '';
+    document.getElementById('evRepeat').value = '';
     show('evMsg', '✓ Added — on everyone\'s devices now; the Portal board picks it up within a few minutes', true);
   } catch(e){ show('evMsg', e.message, false); }
 }
@@ -1428,6 +1515,7 @@ function showTab(name){
   if (name === 'lists') loadListsP();
   if (name === 'family') loadMembers();
   if (name === 'chores') loadChores();
+  if (name === 'calendar') loadUpcoming();
   if (name === 'routines') loadRoutines();
   if (name === 'meals') loadMeals();
 }
@@ -2768,6 +2856,7 @@ loadPairing();
 loadBackup();
 loadEffects();
 loadAlarm();
+loadUpcoming();
 loadFeatures();
 loadSync();
 loadWriters();

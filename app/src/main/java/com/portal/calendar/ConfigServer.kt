@@ -276,6 +276,17 @@ class ConfigServer(
             newFixedLengthResponse(Response.Status.OK, "text/html",
                 "<html><body style=\"font-family:sans-serif;background:#f4f1ea;color:#333a45;padding:40px;\"><h2>$msg</h2></body></html>")
         }
+        s.uri == "/api/events" && s.method == Method.GET ->
+            json(EventEdits.upcomingJson(ctx))
+        s.uri == "/api/event/delete" && s.method == Method.POST -> {
+            val uid = org.json.JSONObject(readBody(s)).getString("uid")
+            if (!Writers.deleteEvent(ctx, uid))
+                throw IllegalArgumentException("this event isn't on a calendar connected for two-way sync")
+            DeletedEvents.suppress(ctx, uid)
+            App.instance.lastEvents = App.instance.lastEvents.filterNot { it.uid == uid }
+            onConfigChanged()
+            json(EventEdits.upcomingJson(ctx))
+        }
         s.uri == "/api/event" && s.method == Method.POST -> {
             val o = org.json.JSONObject(readBody(s))
             val title = o.getString("title").trim()
@@ -286,7 +297,13 @@ class ConfigServer(
             val (start, end) = CalDav.eventWindow(
                 o.getString("date"), time,
                 o.optInt("durationMins", 60), allDay)
-            Writers.addEvent(ctx, title, start, end, allDay)
+            if (o.has("uid")) {
+                val ev = EventEdits.find(o.getString("uid"), o.getLong("was"))
+                // The form has no end date, so an all-day event keeps its number of days.
+                if (ev.recurring) EventEdits.save(ctx, ev, title, IcsText.Timing(ev.start, ev.end, ev.allDay))
+                else EventEdits.save(ctx, ev, title, IcsText.Timing(start,
+                    if (allDay && ev.allDay) CalDav.addDays(start, CalDav.daysBetween(ev.start, ev.end)) else end, allDay))
+            } else Writers.addEvent(ctx, title, start, end, allDay, IcsText.Repeat.of(o.optString("repeat")))
             onConfigChanged() // pull feeds so the new event shows up ASAP
             json("{\"ok\":true}")
         }
