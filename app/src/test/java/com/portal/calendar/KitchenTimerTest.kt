@@ -12,6 +12,19 @@ class KitchenTimerTest {
         assertEquals(9_060_000, paused.toggled(now = 9_000_000).end)
     }
 
+    @Test fun `pausing one that just finished doesn't silence it`() {
+        assertEquals(t, t.toggled(now = 100_000))
+    }
+
+    @Test fun `timers ending together ring together, and a late one is dropped`() {
+        val now = 10_000_000L
+        val all = listOf(KitchenTimer("due", "", now), KitchenTimer("early alarm", "", now + 900),
+            KitchenTimer("5 s later", "", now + 5_000), KitchenTimer("paused", "", 0, left = 60_000),
+            KitchenTimer("9 min ago", "", now - 9 * 60_000), KitchenTimer("11 min ago", "", now - 11 * 60_000))
+        assertEquals(listOf("due", "early alarm", "9 min ago", "11 min ago"), all.filter { it.finished(now) }.map { it.id })
+        assertEquals(listOf("11 min ago"), all.filter { it.stale(now) }.map { it.id })
+    }
+
     @Test fun `more time can be added while running or paused`() {
         assertEquals(120_000, t.longer(60_000).remaining(now = 40_000))
         assertEquals(120_000, t.toggled(40_000).longer(60_000).remaining(now = 0))

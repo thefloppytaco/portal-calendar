@@ -969,7 +969,7 @@ async function toggleEffects(){
 
 function applyAlarm(st){
   document.getElementById('alarmToggle').checked = st.enabled;
-  document.getElementById('alarmPerm').style.display = st.enabled && st.needsPermission ? 'block' : 'none';
+  document.getElementById('alarmPerm').style.display = st.needsPermission ? 'block' : 'none';
   document.getElementById('alarmOpts').style.display = st.enabled ? 'block' : 'none';
   const s = st.settings, el = id => document.getElementById(id);
   el('alarmMax').value = String(s.maxMinutes);
@@ -1066,7 +1066,7 @@ async function saveSync(){
 }
 
 // Coming back to this page picks up a permission just granted on the Portal.
-document.addEventListener('visibilitychange', () => { if (!document.hidden) loadAlarm(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadAlarm(); timerAct(); } });
 
 // While following a hub, refresh discovery/connection status periodically.
 setInterval(() => {
@@ -1507,7 +1507,7 @@ function toggleChoreMember(id){
 }
 
 // ----- timers (they run on the Portal; this only shows them) -----
-let timers = [], timersAt = 0;
+let timers = [], timersAt = 0, timerPoll;
 async function timerAct(action){
   try {
     const r = await fetch('/api/timers', action && {method:'POST', body: JSON.stringify(action)});
@@ -1515,18 +1515,25 @@ async function timerAct(action){
     if (!r.ok) throw new Error(body.error || 'failed');
     timers = body.timers; timersAt = Date.now();
     if (action && action.action === 'start') document.getElementById('tmLabel').value = '';
-    document.getElementById('tmBox').innerHTML = timers.map(t => `<div class="cal-row">
+    document.getElementById('tmBox').innerHTML = (body.ringing ? `<div class="cal-row">
+      <div class="grow"><div class="cal-name">Ringing on the Portal</div></div>
+      <button style="flex:none;padding:8px 14px;" onclick="postAlarm({action:'stop'}).then(() => setTimeout(timerAct, 500))">Stop</button></div>` : '') + timers.map(t => `<div class="cal-row">
       <div class="grow"><div class="cal-name">${esc(t.label)}</div><div class="cal-url"><span data-timer="${t.id}"></span>${t.paused ? ' · paused' : ''}</div></div>
       <button class="ghost" style="flex:none;padding:8px 14px;" onclick="timerAct({action:'pause', id:'${t.id}'})">${t.paused ? 'Resume' : 'Pause'}</button>
       <button class="del" aria-label="Stop ${esc(t.label)}" onclick="timerAct({action:'stop', id:'${t.id}'})">✕</button></div>`).join('');
-    tickTimers(); show('tmMsg', '', true);
+    tickTimers();
+    if (action) show('tmMsg', '', true);
+    // Look again when the next one ends, and while it rings: it can be stopped on the Portal too.
+    const wait = body.ringing ? 5000 : Math.min(...timers.filter(t => !t.paused).map(t => t.remaining)) + 1500;
+    clearTimeout(timerPoll);
+    if (wait < Infinity) timerPoll = setTimeout(timerAct, wait);
   } catch(e){ show('tmMsg', e.message, false); }
 }
 function tickTimers(){
   timers.forEach(t => {
     const s = Math.max(0, Math.ceil((t.remaining - (t.paused ? 0 : Date.now() - timersAt)) / 1000));
     const el = document.querySelector(`[data-timer="${t.id}"]`);
-    if (el) el.textContent = s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} left` : 'Ringing on the Portal';
+    if (el) el.textContent = s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} left` : "Time's up";
   });
 }
 setInterval(tickTimers, 1000);

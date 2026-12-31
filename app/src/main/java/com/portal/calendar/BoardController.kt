@@ -85,7 +85,7 @@ class BoardController(private val baseCtx: Context) {
     private lateinit var statusText: TextView
     private lateinit var todayList: LinearLayout
     private lateinit var legendList: LinearLayout
-    private val timers = TimersPanel(ctx)
+    private val timers by lazy { TimersPanel(ctx) } // built after Palette.dark is set
     private lateinit var monthLabel: TextView
     private lateinit var dayNameViews: List<TextView>
     private lateinit var dayNumViews: List<TextView>
@@ -471,6 +471,8 @@ class BoardController(private val baseCtx: Context) {
             // weighted "today" scroll still has room), calendar fills below.
             row.orientation = LinearLayout.VERTICAL
             row.addView(buildSidebar(), LinearLayout.LayoutParams(MATCH, dp(360)))
+            // Below the strip, not in it: its fixed height has no room for timers.
+            row.addView(timers.strip.apply { setPadding(dp(22), 0, dp(22), 0) }, lpMatchWrap())
             row.addView(buildMainArea(), LinearLayout.LayoutParams(MATCH, 0, 1f))
         } else {
             row.orientation = LinearLayout.HORIZONTAL
@@ -1519,7 +1521,7 @@ class BoardController(private val baseCtx: Context) {
 
         legendList = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         side.addView(legendList, lpMatchWrap(top = dp(8)))
-        side.addView(timers.strip, lpMatchWrap(top = dp(2)))
+        if (!isPortrait()) side.addView(timers.strip, lpMatchWrap(top = dp(2)))
 
         statusText = TextView(ctx).apply {
             textSize = 11f
