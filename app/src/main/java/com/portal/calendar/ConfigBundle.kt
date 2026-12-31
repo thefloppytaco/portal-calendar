@@ -107,6 +107,11 @@ object ConfigBundle {
             }
         }
 
+        // Export skips files that don't exist yet. Keeping ours next to the bundle's chore log
+        // would count the same stars twice.
+        for (name in Rewards.FILES)
+            if (parsedFiles.none { it.first == name }) parsedFiles.add(name to "[]")
+
         beforeApply()
         // Apply (validated): replace config prefs wholesale, then data files.
         // Pairing and the backup setup belong to this device, so an import leaves them alone.

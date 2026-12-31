@@ -287,6 +287,8 @@ object FamilySync {
         for (name in SHARED_FILES) {
             val f = File(ctx.filesDir, name)
             if (f.exists()) o.put(name, f.readText())
+            // Sent even when missing, or a spoke would keep its own stars and requests.
+            else if (name in Rewards.FILES) o.put(name, "[]")
         }
         return o.toString()
     }
