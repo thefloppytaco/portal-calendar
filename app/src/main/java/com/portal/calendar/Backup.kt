@@ -32,6 +32,7 @@ object Backup {
     private const val ERROR = "backup_error"
     private const val JOB_ID = 8090
     private const val SAFETY = "before_restore.txt"
+    private const val PENDING = "restore_pending.txt" // only there while a restore is unfinished
     private const val MIN_PASSWORD = 8
 
     /** This Portal's own backup setup: never exported, and kept across an import. */
@@ -43,6 +44,7 @@ object Backup {
 
     // ------------------------------------------------------------ settings
 
+    @Synchronized // a running backup would put the old LAST_HASH back
     fun setPassword(ctx: Context, password: String) {
         if (password.length < MIN_PASSWORD)
             throw IllegalArgumentException("use at least $MIN_PASSWORD characters")
@@ -104,13 +106,15 @@ object Backup {
             val hash = b64(MessageDigest.getInstance("SHA-256").digest(plain.toByteArray()))
             val mine = DriveFiles.copies(ctx).filter { it.device == device(ctx) }
             // Identical nights would push the older, different versions out.
-            if (mine.isEmpty() || hash != prefs(ctx).getString(LAST_HASH, null)) {
-                DriveFiles.upload(ctx, fileName(), device(ctx), BackupCrypto.seal(plain, key))
+            val changed = mine.isEmpty() || hash != prefs(ctx).getString(LAST_HASH, null)
+            if (changed) DriveFiles.upload(ctx, fileName(), device(ctx), BackupCrypto.seal(plain, key))
+            // Saved before the cleanup: if that fails, the next run must not upload the same again.
+            prefs(ctx).edit().putLong(LAST_OK, System.currentTimeMillis())
+                .putString(LAST_HASH, hash).remove(ERROR).commit()
+            if (changed) runCatching {
                 val now = DriveFiles.copies(ctx).filter { it.device == device(ctx) }.map { it.id }
                 BackupPlan.expired(now).forEach { id -> runCatching { DriveFiles.delete(ctx, id) } }
             }
-            prefs(ctx).edit().putLong(LAST_OK, System.currentTimeMillis())
-                .putString(LAST_HASH, hash).remove(ERROR).commit()
         } catch (e: Exception) {
             prefs(ctx).edit().putString(ERROR, e.message ?: e.javaClass.simpleName).commit()
             throw e
@@ -122,20 +126,48 @@ object Backup {
     /** Restores a Drive copy or an uploaded file, keeping today's setup for [undo]. */
     @Synchronized
     fun restore(ctx: Context, driveId: String?, blob: String?, password: String) {
+        if (FamilySync.isSpoke(ctx))
+            throw IllegalArgumentException("this Portal copies its family data from your main Portal — restore the backup there instead")
         val sealed = driveId?.let { DriveFiles.download(ctx, it) } ?: blob
             ?: throw IllegalArgumentException("choose a backup first")
-        val plain = BackupCrypto.open(sealed, password)
-        Data.writeRaw(ctx, SAFETY, ConfigBundle.export(ctx))
-        ConfigBundle.import(ctx, plain)
+        replaceAll(ctx, BackupCrypto.open(sealed, password))
     }
 
+    /** Goes back to the setup from before the last restore. A second undo reverses the first. */
     @Synchronized
     fun undo(ctx: Context) {
+        val pending = File(ctx.filesDir, PENDING)
+        if (pending.exists()) { // the last restore or undo stopped halfway: back to before it
+            ConfigBundle.import(ctx, pending.readText(), exact = true)
+            pending.delete()
+            return
+        }
         val f = File(ctx.filesDir, SAFETY)
         if (!f.exists()) throw IllegalArgumentException("there is no restore to undo")
-        ConfigBundle.import(ctx, f.readText())
-        f.delete()
+        replaceAll(ctx, f.readText())
     }
+
+    /**
+     * Swaps the whole setup for [code]; the old one becomes the undo copy only
+     * once that worked. Until then it waits in [PENDING], which a retry never
+     * overwrites: by then the Portal may hold a mix of both setups.
+     */
+    private fun replaceAll(ctx: Context, code: String) {
+        val pending = File(ctx.filesDir, PENDING)
+        try {
+            ConfigBundle.import(ctx, code, exact = true) {
+                if (!pending.exists()) Data.writeRaw(ctx, PENDING, ConfigBundle.export(ctx))
+            }
+        } catch (e: Exception) {
+            if (!pending.exists()) throw e // nothing was changed
+            throw IllegalStateException("the restore stopped halfway (${e.message}) — try again, or go back with the button below", e)
+        }
+        pending.renameTo(File(ctx.filesDir, SAFETY))
+    }
+
+    /** When the setup [undo] would bring back was saved; 0 = nothing to undo. */
+    private fun undoTime(ctx: Context): Long =
+        listOf(PENDING, SAFETY).map { File(ctx.filesDir, it) }.firstOrNull { it.exists() }?.lastModified() ?: 0
 
     fun copiesJson(ctx: Context): String {
         val out = JSONArray()
@@ -154,7 +186,7 @@ object Backup {
             .put("google", GoogleCal.isConnected(ctx)).put("drive", GoogleCal.hasDrive(ctx))
             .put("lastOk", lastOk).put("error", p.getString(ERROR, "") ?: "")
             .put("overdue", BackupPlan.overdue(System.currentTimeMillis(), maxOf(lastOk, p.getLong(SINCE, 0)), every))
-            .put("canUndo", File(ctx.filesDir, SAFETY).exists()).toString()
+            .put("undoTime", undoTime(ctx)).toString()
     }
 }
 

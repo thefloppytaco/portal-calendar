@@ -28,6 +28,7 @@ class BackupTest {
         p[4] = (if (p[4][0] == 'A') "B" else "A") + p[4].drop(1)
         fails("wrong password") { BackupCrypto.open(p.joinToString(":"), "correct horse") }
         fails("damaged") { BackupCrypto.open(s.replaceFirst("1000", "999999999"), "correct horse") }
+        fails("enter the password") { BackupCrypto.open(s, "") }
         fails("isn't an encrypted") { BackupCrypto.open("PORTALHUB1:abc", "correct horse") }
     }
 

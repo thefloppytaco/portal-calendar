@@ -660,7 +660,7 @@
 
     <label for="bkPass" id="bkPassLabel" class="step">1. Choose a backup password</label>
     <div class="row2">
-      <input type="password" id="bkPass" placeholder="At least 8 characters" autocomplete="new-password" style="margin:0;flex:1;min-width:0;">
+      <input type="text" id="bkPass" placeholder="At least 8 characters" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" style="margin:0;flex:1;min-width:0;">
       <button class="ghost" style="flex:none;" onclick="bkSetPass()">Save</button>
     </div>
     <div style="font-size:13px;color:#b3402f;margin-top:6px;">Write it down. Without it a backup can't be opened, by anyone.</div>
@@ -688,11 +688,11 @@
 
     <details>
       <summary>Restore a backup</summary>
-      <div style="font-size:13px;color:#737983;margin:8px 0;">Replaces this Portal's calendars, members, chores, lists, meals and settings. What's here now is kept until the next restore, so you can undo it.</div>
+      <div style="font-size:13px;color:#737983;margin:8px 0;">Replaces this Portal's calendars, members, chores, lists, meals and settings. What's here now is kept until the next restore, so you can undo it. Lists linked to Google Tasks go back to what Google has.</div>
       <button class="ghost" style="width:100%;" onclick="bkLoadCopies()">Show backups in Google Drive</button>
-      <select id="bkCopies" aria-label="Backup to restore" style="width:100%;margin-top:8px;display:none;"></select>
+      <select id="bkCopies" onchange="document.getElementById('bkFile').value=''" aria-label="Backup to restore" style="width:100%;margin-top:8px;display:none;"></select>
       <label for="bkFile">…or a downloaded backup file</label>
-      <input type="file" id="bkFile" style="display:block;width:100%;margin:6px 0 10px;">
+      <input type="file" id="bkFile" onchange="document.getElementById('bkCopies').value=''" style="display:block;width:100%;margin:6px 0 10px;">
       <label for="bkRestorePass">Password for that backup</label>
       <input type="password" id="bkRestorePass" autocomplete="off">
       <button class="ghost" style="width:100%;" onclick="bkRestore()">Restore</button>
@@ -2830,10 +2830,13 @@ function applyBackup(st){
   el('bkPassLabel').textContent = st.hasPassword ? '1. Password is set ✓ (enter a new one to change it)' : '1. Choose a backup password';
   on('bkDriveBox', !st.drive); on('bkNeedGoogle', !st.google); on('bkAllow', st.google);
   el('bkEvery').value = st.every;
-  el('bkEvery').disabled = el('bkNow').disabled = !(st.drive && st.hasPassword);
+  el('bkNow').disabled = !(st.drive && st.hasPassword);
+  el('bkEvery').disabled = el('bkNow').disabled && st.every === 'off'; // turning it off must always work
   el('bkDownload').disabled = !st.hasPassword;
-  on('bkUndo', st.canUndo);
-  const last = st.lastOk ? 'Last backup: <strong>' + esc(new Date(st.lastOk).toLocaleString([], {dateStyle:'medium', timeStyle:'short'})) + '</strong>' : 'No backup yet.';
+  const when = t => new Date(t).toLocaleString([], {dateStyle:'medium', timeStyle:'short'});
+  on('bkUndo', st.undoTime);
+  el('bkUndo').textContent = 'Go back to the setup from ' + when(st.undoTime);
+  const last = st.lastOk ? 'Last backup: <strong>' + esc(when(st.lastOk)) + '</strong>' : 'No backup yet.';
   const bad = st.error ? 'Last try failed: ' + esc(st.error) : st.overdue ? 'Backups are being missed. Check the Portal is on and online.' : '';
   el('bkStatus').innerHTML = last + (bad ? `<div style="color:#b3402f;margin-top:4px;">${bad}</div>` : '');
 }
@@ -2867,6 +2870,7 @@ async function bkLoadCopies(){
     const list = await api('/api/backup/copies');
     sel.innerHTML = list.map(c => `<option value="${esc(c.id)}">${esc(new Date(c.created).toLocaleString([], {dateStyle:'medium', timeStyle:'short'}))}${c.thisPortal ? '' : ' (another Portal)'}</option>`).join('');
     sel.style.display = list.length ? '' : 'none';
+    document.getElementById('bkFile').value = '';
     show('bkRestoreMsg', list.length ? '' : 'No backups found in Google Drive', !!list.length);
   } catch(e){ show('bkRestoreMsg', e.message, false); }
 }
@@ -2880,10 +2884,10 @@ async function bkRestore(){
     if (file) body.file = await file.text(); else body.id = id;
     await api('/api/backup/restore', body);
     show('bkRestoreMsg', '✓ Restored. Reloading…', true); setTimeout(() => location.reload(), 1200);
-  } catch(e){ show('bkRestoreMsg', e.message, false); }
+  } catch(e){ show('bkRestoreMsg', e.message, false); loadBackup(); }
 }
 async function bkUndoRestore(){
-  if (!confirm('Go back to how this Portal was before the last restore?')) return;
+  if (!confirm(document.getElementById('bkUndo').textContent + '? What\'s here now is kept, so you can switch back again.')) return;
   try { await api('/api/backup/restore', {undo:true}); location.reload(); }
   catch(e){ show('bkRestoreMsg', e.message, false); }
 }
