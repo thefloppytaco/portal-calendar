@@ -3111,7 +3111,8 @@ class BoardController(private val baseCtx: Context) {
     /** Keeps whichever setup QR is on screen current; redraws only when it changed. */
     private fun refreshSetupCodes() {
         if (setupPanel.visibility == View.VISIBLE) showSetupCode(setupUrlText, setupQr, 252)
-        if (settingsOverlay.visibility == View.VISIBLE) showSetupCode(overlayUrl, overlayQr, 210)
+        // The first run gets here while the board is still being built.
+        if (::settingsOverlay.isInitialized && settingsOverlay.visibility == View.VISIBLE) showSetupCode(overlayUrl, overlayQr, 210)
     }
 
     /** With pairing on, the text includes the code and scanning the QR also pairs the phone. */
