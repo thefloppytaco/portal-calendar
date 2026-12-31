@@ -50,30 +50,47 @@ object EventAlarmPlan {
     /**
      * Timed events on calendars not in [offCalendars], once for each of [leads] (minutes
      * before the start; 0 = at the start). All-day events never ring. Early rings name the
-     * start time, worded by [clock], which stays true however long they are snoozed.
+     * start time, worded by [clock], which stays true however long they are snoozed. [clock]
+     * is also told whether the start is on a later day than the ring, so it can name the day.
      */
     fun events(events: List<EventInstance>, offCalendars: Set<String>, leads: Set<Int>,
-               clock: (Long) -> String): List<Item> =
+               clock: (start: Long, laterDay: Boolean) -> String): List<Item> =
         events.filter { !it.allDay && it.feedName !in offCalendars }.flatMap { ev ->
             leads.map { lead ->
                 val at = ev.start - lead * 60_000L
-                Item(at, Due(Kind.CALENDAR, if (lead == 0) ev.title else "${clock(ev.start)}  ${ev.title}", at))
+                Item(at, Due(Kind.CALENDAR, if (lead == 0) ev.title
+                    else "${clock(ev.start, day(ev.start) > day(at))}$TITLE${ev.title}", at))
             }
         }
+
+    /** Counts days by the local clock. */
+    private fun day(at: Long) = (at + TimeZone.getDefault().getOffset(at)) / (24 * 60 * 60_000L)
 
     /**
      * Snoozed rings that still matter, found again in [items] so that something ticked off,
      * moved or deleted since stays quiet, and a shorter list of names is the one shown.
+     * One snooze can match several items: a chore shared by two people is two chores.
      */
-    fun snoozed(snoozes: List<Item>, items: List<Item>): List<Item> = snoozes.mapNotNull { z ->
-        if (z.due.kind == Kind.TEST) return@mapNotNull z
-        items.firstOrNull { it.due.from == z.due.from && it.due.kind == z.due.kind && what(it) == what(z) }
-            ?.let { Item(z.at, it.due) }
+    // shortcut: a chore or routine snoozed past midnight is dropped at the next arm, because
+    // [daily] starts at today; keeping it would need yesterday's ticks too.
+    fun snoozed(snoozes: List<Item>, items: List<Item>): List<Item> = snoozes.flatMap { z ->
+        if (z.due.kind == Kind.TEST) return@flatMap listOf(z)
+        if (items.any { startsBefore(z, it) }) return@flatMap emptyList()
+        items.filter { it.due.from == z.due.from && it.due.kind == z.due.kind && what(it) == what(z) }
+            .map { Item(z.at, it.due) }
     }
+
+    /** [z] is an early ring, and [i] the same event's ring at its start, which comes first. */
+    private fun startsBefore(z: Item, i: Item) =
+        z.due.kind == Kind.CALENDAR && i.due.kind == Kind.CALENDAR &&
+            i.due.from > z.due.from && i.due.from <= z.at && z.due.title.endsWith(TITLE + i.due.title)
 
     /** The title without the names after it, which change as each person finishes. */
     private fun what(i: Item) =
         if (i.due.kind == Kind.CALENDAR) i.due.title else i.due.title.substringBeforeLast(NAMES)
+
+    /** Goes between an early ring's start time and the event's title. */
+    private const val TITLE = "  "
 
     /** Goes between what is due and whose it is. */
     const val NAMES = " · "

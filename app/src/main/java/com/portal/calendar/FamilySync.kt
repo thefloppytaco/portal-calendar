@@ -237,6 +237,7 @@ object FamilySync {
             is Long -> e.putLong(k, v)
             is Float -> e.putFloat(k, v)
             is String -> e.putString(k, v)
+            is Set<*> -> e.putStringSet(k, v.filterIsInstance<String>().toSet())
         }
         e.commit()
     }

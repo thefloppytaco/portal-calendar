@@ -436,7 +436,7 @@
     </div>
     <div class="row2">
       <button class="ghost" onclick="postAlarm({action:'test'})">Test alarm</button>
-      <button class="ghost" onclick="postAlarm({action:'snooze'})">Snooze</button>
+      <button class="ghost" id="alarmSnoozeNow" onclick="postAlarm({action:'snooze'})">Snooze</button>
       <button class="ghost" onclick="postAlarm({action:'stop'})">Stop</button>
     </div>
     <div id="alarmMsg" class="msgline"></div>
@@ -959,6 +959,7 @@ function applyAlarm(st){
   document.getElementById('alarmToggle').checked = st.enabled;
   document.getElementById('alarmPerm').style.display = st.enabled && st.needsPermission ? 'block' : 'none';
   document.getElementById('alarmOpts').style.display = st.enabled ? 'block' : 'none';
+  document.getElementById('alarmSnoozeNow').style.display = st.enabled ? '' : 'none';
   const s = st.settings, el = id => document.getElementById(id);
   el('alarmMax').value = String(s.maxMinutes);
   const boxes = (list, key) => list.map(x =>
@@ -1012,6 +1013,7 @@ async function postAlarm(body){
       body.action === 'permission' ? 'Now switch it on, on the Portal' :
       body.settings ? 'Saved' : st.enabled ? 'Event alarm on' : 'Event alarm off', true);
     if (body.enabled) setTimeout(loadAlarm, 3000); // the first sync fills in "Next"
+    if (body.action === 'snooze') setTimeout(loadAlarm, 500); // as in setAlarm
   } catch(e){ show('alarmMsg', e.message, false); loadAlarm(); }
 }
 

@@ -17,7 +17,7 @@ class EventAlarmPlanTest {
     private fun event(title: String, from: Long) = EventAlarmPlan.Due(EventAlarmPlan.Kind.CALENDAR, title, from)
 
     private fun items(events: List<EventInstance>, off: Set<String> = emptySet(), leads: Set<Int> = setOf(0)) =
-        EventAlarmPlan.events(events, off, leads) { "@$it" }
+        EventAlarmPlan.events(events, off, leads) { start, laterDay -> (if (laterDay) "day " else "") + "@$start" }
 
     private fun next(events: List<EventInstance>, lastRung: Long, now: Long) =
         EventAlarmPlan.next(items(events), lastRung, now)
@@ -91,6 +91,31 @@ class EventAlarmPlanTest {
         val back = EventAlarmPlan.snoozed(z, listOf(chore(" · Bo")))
         assertEquals(listOf(EventAlarmPlan.Item(now + 5 * min, chore(" · Bo").due)), back)
         assertEquals(now + 5 * min, EventAlarmPlan.next(back + chore(" · Bo"), now, now + min)!!.at)
+    }
+
+    @Test fun `a snoozed chore two people share comes back for both`() {
+        val both = listOf(chore(" · Ann"), chore(" · Bo"))
+        val z = both.map { EventAlarmPlan.Item(now + 5 * min, it.due) }
+        assertEquals(both.map { it.due }, EventAlarmPlan.next(EventAlarmPlan.snoozed(z, both), now, now + min)!!.due)
+    }
+
+    @Test fun `a snoozed early ring gives way to the ring at the start`() {
+        val start = now + 5 * min
+        fun back(at: Long, leads: Set<Int>): List<EventAlarmPlan.Item> {
+            val live = items(listOf(ev(start, "Dentist")), leads = leads)
+            return EventAlarmPlan.snoozed(listOf(EventAlarmPlan.Item(at, live.first { it.at == now }.due)), live)
+        }
+        assertEquals(0, back(start + 1, setOf(0, 5)).size)
+        assertEquals(1, back(start - 1, setOf(0, 5)).size) // back before the start
+        assertEquals(1, back(start + 1, setOf(5)).size) // no ring at the start
+    }
+
+    @Test fun `an early ring names the day only when the event is on a later one`() {
+        val at = Calendar.getInstance().apply { set(2026, Calendar.MARCH, 10, 0, 5, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
+        fun title(start: Long, lead: Int) = items(listOf(ev(start, "Dentist")), leads = setOf(lead)).single().due.title
+        assertEquals("@$at  Dentist", title(at, 5))
+        assertEquals("day @$at  Dentist", title(at, 10))
+        assertEquals("day @$at  Dentist", title(at, 24 * 60))
     }
 
     @Test fun `a snoozed item ticked off, moved or deleted stays quiet`() {
