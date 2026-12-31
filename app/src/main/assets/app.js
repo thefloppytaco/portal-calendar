@@ -31,18 +31,18 @@ const PAGES = {
   Backup: ['Backup', 'A locked copy in your own Google Drive.', () => loadBackup()],
   Portals: ['Other Portals', 'Keep more than one Portal in step, or move to a new one.', () => loadSync()],
   AI: ['AI and voice', 'Optional. It uses your own free Google AI key, and powers the mic.', () => loadAi()],
-  Menu: ['Bottom menu', 'Choose the buttons for this phone. Other phones keep their own.'],
+  Menu: ['Menu', 'Choose what the menu shows. Every phone and computer keeps its own choice.'],
   Help: ['Help', 'Tap ? on any screen for help with just that screen.'],
 };
 const MAIN = {Today: today, Calendar: calendar, Shopping: shopping, Kids: kids, More: more};
-const CHOICES = ['Today', 'Calendar', 'Shopping', 'Kids', 'Meals', 'Routines', 'Timers'];
+const CHOICES = ['Today', 'Calendar', 'Shopping', 'Kids', 'Meals', 'Chores', 'Routines', 'Rewards', 'Birthdays', 'Timers'];
 
 const TIPS = {
   Today: ['Tap a circle when a job is done. Undo appears for a few seconds.', 'Tap + to type something, or the mic to say it.', 'When a child asks for a reward, answer Yes or No here.'],
   Calendar: ['Switch between Day, Week and Month at the top, and use the arrows to move.', 'Tap Sync to fetch changes now. Otherwise the Portal does it every 15 minutes or so. Google can be slow to pass on changes made elsewhere.', 'Tap a day to see what is on.', 'Tap an event to change or remove it. Repeating events can only be renamed.', 'No Edit button? That calendar is view-only. Connect it under More, Calendars.'],
   Shopping: ['Tap an item once it is in the trolley.', 'Choose the shop you are in to put the list in the order you walk it.', 'Something in the wrong aisle? Tap ⋯ next to it. The app remembers, for that shop.', 'Add more shops, or a photo of a store map, under Your shops.'],
   Kids: ['Chores earn stars. Routines are daily habits and earn none.', 'Tick things off here or on the Portal, whichever is nearer.', 'Tap Rewards to set what stars can buy.'],
-  More: ['Everything else lives here, including all settings.', 'Change the buttons along the bottom under Bottom menu.'],
+  More: ['Everything else lives here, including all settings.', 'Choose what the menu shows under Menu.'],
   Chores: ['Pick two or more people to make them take turns.', 'Start rings when it is time to begin. Done by rings only if it is not ticked off.', 'Chore alarms also need to be on under More, Alarms.'],
   Routines: ['Morning, afternoon and evening each reset every day.', 'Routines only show on the Portal if their tab is on, under More, Portal tabs.'],
   Meals: ['Type a dish and press Enter.', 'Use the exact name of a recipe to link it.'],
@@ -121,13 +121,14 @@ let arrive = null; // runs once, when the next page is on screen
 function go(name, then) { arrive = then; if (page() === name) enter(); else location.hash = name; }
 function back() { if (history.length > 1 && moved) history.back(); else go('More'); }
 let moved = false;
-const bottom = () => store.get('menu', ['Today', 'Calendar', 'Shopping', 'Kids']).filter(n => CHOICES.includes(n)).slice(0, 4);
-/** What the menu shows: up to four buttons on a phone, or everything that fits when it's down the side. */
-let menu = bottom();
 const SIDE = matchMedia('(min-width: 720px)');
+/** The pages picked for the menu: any number down the side of a wide window, up to four along the bottom of a phone. */
+const picked = () => SIDE.matches ? CHOICES.filter(n => store.get('sideMenu', CHOICES).includes(n))
+  : store.get('menu', ['Today', 'Calendar', 'Shopping', 'Kids']).filter(n => CHOICES.includes(n)).slice(0, 4);
+let menu = picked(); // the ones that fit
 function drawMenu() {
   const bar = el('bar');
-  menu = SIDE.matches ? [...new Set([...bottom(), 'Today', 'Calendar', 'Shopping', 'Kids', 'Meals', 'Chores', 'Routines', 'Rewards', 'Birthdays', 'Timers'])] : bottom();
+  menu = picked();
   bar.innerHTML = [...menu, 'More'].map(n => `<button onclick="go('${n}')">${svg(ICON[n])}${n}</button>`).join('');
   while (SIDE.matches && menu.length > 1 && bar.scrollHeight > bar.clientHeight) bar.children[menu.pop() && menu.length].remove();
   if (menu.includes(page())) tab = page();
@@ -398,11 +399,12 @@ function more() {
   return ['More', '', '<div class="cols">' + (hidden.length ? group('Not in your menu', hidden.map(n => [n, ''])) : '') +
     (plan.length ? group('Plan', plan) : '') +
     group('Settings', [['Alarms', el('alarmToggle').checked ? 'On' : 'Off'], ['People', 'Names, colours and PINs'], ['Calendars', cals ? `${cals} calendar${cals === 1 ? '' : 's'}, and two-way sync` : 'Add your first calendar'], ['Screen', 'Theme, size, weather, idle screen'], ['Tabs', 'What the Portal shows'], ['Lock', 'Paired phones and kid lock'], ['Backup', 'Google Drive, or a file'], ['Portals', 'Sync, or move to a new one'], ['AI', ready ? 'On' : 'Off. The mic needs this']]) +
-    group('This phone', [['Menu', bottom().join(', ')], ['Help', 'How everything works, with examples']]) + '</div>'];
+    group('This device', [['Menu', menu.join(', ')], ['Help', 'How everything works, with examples']]) + '</div>'];
 }
-const menuEditor = () => { const now = bottom(); return `<div class="card"><h2>Pick up to 4. More is always there.</h2>${SIDE.matches ? '<p style="margin:0 0 8px;font-size:15px">A wide window like this one shows every page that fits, with these first.</p>' : ''}${CHOICES.map(n => { const on = now.includes(n), full = !on && now.length >= 4;
-  return `<label class="tick" style="font-size:17px;color:var(--ink)"><span class="what">${n}<small>${on ? 'Button ' + (now.indexOf(n) + 1) : full ? 'Turn another off first' : ''}</small></span><input type="checkbox" style="width:24px;height:24px" ${on ? 'checked' : ''} ${full || (on && now.length === 1) ? 'disabled' : ''} onchange="setMenu('${n}', this.checked)"></label>`; }).join('')}</div>`; };
-function setMenu(name, on) { store.set('menu', on ? [...bottom(), name] : bottom().filter(n => n !== name)); tab = 'More'; draw(); }
+const menuEditor = () => { const now = picked(), side = SIDE.matches; return `<div class="card"><h2>${side ? 'Tick what the menu shows. The rest is under More.' : 'Pick up to 4. The rest is under More.'}</h2>${CHOICES.map(n => { const on = now.includes(n), full = !side && !on && now.length >= 4;
+  const note = on && side ? (menu.includes(n) ? '' : 'No room in this window, so it is under More') : on ? 'Button ' + (now.indexOf(n) + 1) : full ? 'Turn another off first' : '';
+  return `<label class="tick" style="font-size:17px;color:var(--ink)"><span class="what">${n}<small>${note}</small></span><input type="checkbox" name="menu${n}" style="width:24px;height:24px" ${on ? 'checked' : ''} ${full || (on && now.length === 1) ? 'disabled' : ''} onchange="setMenu('${n}', this.checked)"></label>`; }).join('')}</div>`; };
+function setMenu(name, on) { store.set(SIDE.matches ? 'sideMenu' : 'menu', on ? [...picked(), name] : picked().filter(n => n !== name)); draw(); }
 const helpPage = () => '<div class="cols">' + HELP.map(([name, ...rows]) => `<div class="card"><h2>${name}</h2>${rows.map(([a, b]) => `<div class="what" style="padding:8px 0">${a}<small>${b}</small></div>`).join('')}</div>`).join('') + '</div>';
 function helpSheet() {
   const p = page();
