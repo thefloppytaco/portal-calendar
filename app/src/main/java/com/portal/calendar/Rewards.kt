@@ -25,9 +25,10 @@ object Rewards {
     private fun balances(ctx: Context): Map<String, Int> = StarBalance.of(
         Data.readArray(ctx, BANK).objects().associate { it.optString("memberId") to it.optInt("stars") },
         Chores.starLog(ctx),
-        Data.readArray(ctx, REQUESTS).objects().map {
-            StarBalance.Spend(it.optString("memberId"), it.optInt("cost"), it.optString("status"))
-        })
+        Data.readArray(ctx, REQUESTS).objects().map(::spend))
+
+    private fun spend(o: JSONObject) =
+        StarBalance.Spend(o.optString("memberId"), o.optInt("cost"), o.optString("status"))
 
     /** Adds to the running totals; [stars] may be negative. */
     fun bank(ctx: Context, stars: Map<String, Int>) {
@@ -97,14 +98,13 @@ object Rewards {
     /** Old decided requests leave the log; what was spent on them moves to the bank. */
     private fun tidy(ctx: Context, arr: JSONArray) {
         val cut = System.currentTimeMillis() - KEEP_MS
-        val spent = HashMap<String, Int>()
+        val old = ArrayList<StarBalance.Spend>()
         for (i in arr.length() - 1 downTo 0) {
             val o = arr.getJSONObject(i)
             if (o.optString("status") == StarBalance.PENDING || o.optLong("at") > cut) continue
-            if (o.optString("status") == StarBalance.APPROVED)
-                spent.merge(o.optString("memberId"), -o.optInt("cost"), Int::plus)
+            old.add(spend(o))
             arr.remove(i)
         }
-        bank(ctx, spent)
+        bank(ctx, StarBalance.of(emptyMap(), emptyList(), old))
     }
 }

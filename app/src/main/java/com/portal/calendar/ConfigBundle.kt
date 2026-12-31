@@ -100,6 +100,11 @@ object ConfigBundle {
             }
         }
 
+        // Export skips files that don't exist yet. Keeping ours next to the bundle's chore log
+        // would count the same stars twice.
+        for (name in Rewards.FILES)
+            if (parsedFiles.none { it.first == name }) parsedFiles.add(name to "[]")
+
         // Apply (validated): replace config prefs wholesale, then data files.
         val editor = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear()
         for ((k, t, v) in parsedPrefs) when (t) {

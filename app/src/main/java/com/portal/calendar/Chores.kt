@@ -224,14 +224,14 @@ object Chores {
     private fun prune(ctx: Context, done: JSONArray) {
         val cutoff = Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, -60) }
         val cut = dayFmt().format(cutoff.time)
-        val stars = HashMap<String, Int>()
+        val old = ArrayList<String>()
         for (i in done.length() - 1 downTo 0) {
             val d = done.getJSONObject(i)
             if (d.optString("date") >= cut) continue
-            d.optString("memberId").takeIf { it.isNotEmpty() }?.let { stars.merge(it, 1, Int::plus) }
+            old.add(d.optString("memberId"))
             done.remove(i)
         }
-        Rewards.bank(ctx, stars)
+        Rewards.bank(ctx, StarBalance.of(emptyMap(), old, emptyList()))
     }
 
     private fun weekStartStr(ctx: Context): String {

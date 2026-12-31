@@ -87,7 +87,8 @@ class ChoresTab(
 
         columnsRow.removeAllViews()
 
-        if (chores.length() == 0) {
+        // With rewards set up, the columns stay: their 🎁 is the way to spend saved stars.
+        if (chores.length() == 0 && (balances == null || members.length() == 0)) {
             columnsRow.addView(TextView(ctx).apply {
                 text = "No chores yet — set them up from your phone\n(⚙ Settings shows the address)"
                 textSize = 17f
