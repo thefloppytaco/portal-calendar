@@ -59,7 +59,10 @@ class SyncManager(private val ctx: Context, private val store: ConfigStore) {
                 }
             }
             all.sortBy { it.start }
-            main.post { onDone(all, problems) }
+            main.post {
+                EventAlarm.onSynced(ctx, all)
+                onDone(all, problems)
+            }
         }
     }
 

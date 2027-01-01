@@ -63,6 +63,7 @@ class App : Application() {
             addAction(Intent.ACTION_SCREEN_OFF)
         })
         if (Screensaver.isEnabled(this)) KeepAliveService.start(this)
+        EventAlarm.init(this)
         FamilySync.applyRole(this) // hub advertises / spoke discovers + polls
     }
 
@@ -87,7 +88,10 @@ class App : Application() {
     fun addDataListener(l: () -> Unit) = dataListeners.add(l)
     fun removeDataListener(l: () -> Unit) = dataListeners.remove(l)
     fun notifyDataChanged() {
-        main.post { dataListeners.forEach { it() } }
+        main.post {
+            dataListeners.forEach { it() }
+            EventAlarm.arm(this) // chores and routines can ring too
+        }
     }
 
     private fun onDreamEvent(action: String) {
@@ -121,7 +125,7 @@ class App : Application() {
         }
     }
 
-    private fun wake(reason: String) {
+    fun wake(reason: String) {
         @Suppress("DEPRECATION")
         getSystemService(PowerManager::class.java)?.newWakeLock(
             PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
