@@ -209,7 +209,7 @@
     <div id="routineMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-page="Shop" hidden>
+  <div class="card" data-page="Shop" hidden id="shopCard" inert>
     <strong>Your shops</strong>
     <div style="font-size:13px;color:#737983;margin:6px 0 10px;">Put each shop's aisles in the order you walk them, then choose the shop on a list to sort it.</div>
     <div class="row2">
@@ -1513,6 +1513,7 @@ let shops = [], shopId = '', aisles = [], savedAisles = []; // aisles is being e
 function applyShops(list){
   shops = list;
   const st = shops.find(s => s.id === shopId) || shops[0];
+  document.getElementById('shopCard').inert = false; // nothing to change until the shops are here
   shopId = st.id;
   savedAisles = st.aisles;
   aisles = savedAisles.map(a => ({...a}));
