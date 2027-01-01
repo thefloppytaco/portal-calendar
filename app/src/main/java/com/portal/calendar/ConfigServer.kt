@@ -26,6 +26,9 @@ class ConfigServer(
     } catch (e: IllegalArgumentException) {
         newFixedLengthResponse(Response.Status.BAD_REQUEST, "application/json",
             "{\"error\":${jsonStr(e.message ?: "invalid input")}}")
+    } catch (e: java.net.UnknownHostException) {
+        newFixedLengthResponse(Response.Status.SERVICE_UNAVAILABLE, "application/json",
+            "{\"error\":\"The Portal can't reach the internet\"}")
     } catch (e: Exception) {
         newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "application/json",
             "{\"error\":${jsonStr(e.message ?: e.javaClass.simpleName)}}")

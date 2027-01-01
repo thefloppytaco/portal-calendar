@@ -160,7 +160,8 @@ function place() {
   return box && doing(a) && {box: box.id, doing: doing(a), from: a.selectionStart, to: a.selectionEnd};
 }
 function returnTo(p) {
-  const e = p && [...el(p.box).querySelectorAll('button, input, select')].find(e => doing(e) === p.doing);
+  if (!p) return;
+  const e = [...el(p.box).querySelectorAll('button, input, select')].find(e => doing(e) === p.doing);
   e?.focus({preventScroll: true});
   if (e?.type === 'text') e.setSelectionRange(p.from, p.to);
 }

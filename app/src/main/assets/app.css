@@ -1,6 +1,6 @@
 /* The phone app around the settings cards. Colours keep at least 4.5:1 against what's behind them. */
 :root { --ink:#333a45; --muted:#5f6570; --accent:#c73e32; --bg:#f4f1ea; --pill:#eae6dc; --line:#e3ded2; --green:#2f7d4f; --bar:calc(68px + env(safe-area-inset-bottom)); }
-body { padding: calc(20px + env(safe-area-inset-top)) 16px calc(var(--bar) + 92px); max-width: 640px; margin: 0 auto; color: var(--ink); }
+body { padding: calc(20px + env(safe-area-inset-top)) 16px calc(var(--bar) + 92px); max-width: 640px; margin: 0 auto; color: var(--ink); overflow-wrap: break-word; }
 .card { border: 0; box-shadow: 0 1px 3px rgba(51,58,69,.1); padding: 16px; margin-bottom: 14px; }
 .card > strong { font-size: 17px; }
 button { background: var(--accent); min-height: 44px; border-radius: 22px; }
@@ -89,8 +89,8 @@ h2.date { margin: 16px 0 8px; }
 #float { position: fixed; right: max(16px, calc(50vw - 304px)); bottom: calc(var(--bar) + 16px); display: flex; gap: 12px; z-index: 19; }
 #float button { width: 60px; height: 60px; border-radius: 30px; padding: 0; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(51,58,69,.3); }
 #float .mic { background: #fff; color: var(--accent); }
-#toast { position: fixed; left: 16px; right: 16px; max-width: 608px; margin: 0 auto; bottom: calc(var(--bar) + 88px); background: var(--ink); color: #fff; border-radius: 14px; padding: 6px 8px 6px 16px; min-height: 52px; display: flex; align-items: center; z-index: 60; }
-#toast span { flex: 1; }
+#toast { position: fixed; left: 16px; right: 16px; max-width: 608px; margin: 0 auto; bottom: calc(var(--bar) + 88px); background: var(--ink); color: #fff; border-radius: 14px; padding: 6px 8px 6px 16px; min-height: 52px; display: flex; align-items: center; z-index: 90; }
+#toast span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 #toast button { background: none; color: #ffb4ac; flex: none; }
 
 #sheet { position: fixed; inset: 0; z-index: 40; background: rgba(30,34,41,.5); display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
