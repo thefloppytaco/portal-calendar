@@ -84,6 +84,10 @@ class ConfigServer(
             json(Chores.statusJson(ctx))
         s.uri == "/api/chores" && s.method == Method.POST ->
             json(Chores.mutate(ctx, org.json.JSONObject(readBody(s))))
+        s.uri == "/api/timers" && s.method == Method.GET ->
+            json(Timers.statusJson(ctx))
+        s.uri == "/api/timers" && s.method == Method.POST ->
+            json(Timers.mutate(ctx, org.json.JSONObject(readBody(s))))
         s.uri == "/api/routines" && s.method == Method.GET ->
             json(Routines.statusJson(ctx))
         s.uri == "/api/routines" && s.method == Method.POST ->
@@ -238,6 +242,7 @@ class ConfigServer(
             ConfigBundle.import(ctx, readBody(s))
             App.instance.notifyDataChanged() // refresh chores/lists/meals tabs
             onConfigChanged() // rebuilds the board (layout/feeds/creds all may differ)
+            App.instance.onMain { EventAlarm.init(ctx) } // the backup may have the alarm on
             json("{\"ok\":true}")
         }
         s.uri == "/api/layout" && s.method == Method.GET ->
@@ -298,6 +303,26 @@ class ConfigServer(
         s.uri == "/api/effects" && s.method == Method.POST -> {
             store.setChoreEffects(org.json.JSONObject(readBody(s)).getBoolean("enabled"))
             json("{\"enabled\":${store.choreEffects()}}")
+        }
+        s.uri == "/api/eventalarm" && s.method == Method.GET ->
+            json(EventAlarm.statusJson(ctx))
+        s.uri == "/api/eventalarm" && s.method == Method.POST -> {
+            val o = org.json.JSONObject(readBody(s))
+            if (o.has("enabled")) EventAlarm.setEnabled(ctx, o.getBoolean("enabled"))
+            o.optJSONObject("settings")?.let {
+                EventAlarmSettings.update(ctx, it)
+                App.instance.onMain { EventAlarm.arm(ctx) }
+            }
+            when (o.optString("action")) {
+                "test" -> EventAlarmService.test(ctx)
+                "stop" -> EventAlarmService.stop(ctx)
+                "snooze" -> {
+                    if (!EventAlarmService.ringing) throw IllegalArgumentException("nothing is ringing")
+                    App.instance.onMain { EventAlarm.snooze(ctx) }
+                }
+                "permission" -> EventAlarm.openPermission(ctx)
+            }
+            json(EventAlarm.statusJson(ctx))
         }
         s.uri == "/api/screensaver" && s.method == Method.GET ->
             json(Screensaver.statusJson(ctx))

@@ -47,6 +47,16 @@ other in step over Wi-Fi — no account, no cloud.
   with your own OAuth client), so changes sync to everyone's phones natively. (Remove
   shows only for events on a connected account; a deleted event stays hidden on the
   board even while a slow secret-iCal feed catches up.)
+- **Timers** — tap ⏲ Timer for cooking, homework or screen time, or start one from the
+  setup page. Several can run at once, and they ring with the alarm sound.
+- **Event alarm (optional)** — sounds when a timed event starts, or up to a day before
+  (pick as many times as you like), and keeps going until someone taps **Snooze** or **Stop**, on the Portal or the setup page, or a time limit you choose. It
+  works with the board closed too. All-day events stay quiet. Pick which calendars ring,
+  and optionally **chores** (times per chore) and **routines** (times for morning,
+  afternoon and evening), for the family members you choose. Those can ring when it's time
+  to start, when they should be done, or both, and stay quiet once ticked off. Off by default; turn it on per Portal in Settings.
+  On Android 10 Portals, Settings also asks for "display over other apps", so the Stop
+  button can appear while another app or the screensaver is showing.
 - **Weather** — free Open-Meteo forecasts: current conditions in the sidebar, daily
   highs in the week header, an hour-accurate forecast on each event.
 
