@@ -52,7 +52,9 @@ object TaskHistory {
     }
 
     /** Brings today up to date, and fills in days the Portal was off or asleep. */
-    fun note(ctx: Context): JSONArray = Data.mutate(ctx, FILE) { days ->
+    fun note(ctx: Context): JSONArray = synchronized(Data) {
+        val days = Data.readArray(ctx, FILE)
+        val before = days.toString()
         val today = LocalDate.now()
         val kept = days.objects().filter { it.optString("date") > "${today.minusDays(KEEP_DAYS)}" && it.optString("date") <= "$today" }
         while (days.length() > 0) days.remove(0)
@@ -64,15 +66,16 @@ object TaskHistory {
             val day = days.objects().find { it.optString("date") == "$date" }
                 ?: JSONObject().put("date", "$date").also { days.put(it) }
             // A day already over is only completed from the ticks, as what was due may have changed since.
-            val before = day.optJSONArray("tasks")?.objects()?.map(Task::of)
+            val earlier = day.optJSONArray("tasks")?.objects()?.map(Task::of)
             val due = due(ctx, date, chores, routines)
-            val tasks = if (before != null && date < today) {
+            val tasks = if (earlier != null && date < today) {
                 val ticked = due.filter { it.done }.associateBy { it.id }
-                before.map { t -> ticked[t.id]?.let { t.copy(done = true, at = it.at) } ?: t }
-            } else merge(before.orEmpty(), due)
+                earlier.map { t -> ticked[t.id]?.let { t.copy(done = true, at = it.at) } ?: t }
+            } else merge(earlier.orEmpty(), due)
             day.put("tasks", JSONArray(tasks.map { it.json() }))
             date = date.plusDays(1)
         }
+        if (days.toString() != before) Data.writeArray(ctx, FILE, days)
         days
     }
 
