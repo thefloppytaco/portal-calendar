@@ -47,6 +47,14 @@ other in step over Wi-Fi — no account, no cloud.
   with your own OAuth client), so changes sync to everyone's phones natively. (Remove
   shows only for events on a connected account; a deleted event stays hidden on the
   board even while a slow secret-iCal feed catches up.)
+- **Event alarm (optional)** — sounds when a timed event starts and keeps going until
+  someone taps **Stop**, on the Portal or the setup page, or a time limit you choose. It
+  works with the board closed too. All-day events stay quiet. Pick which calendars ring,
+  and optionally **chores** (times per chore) and **routines** (times for morning,
+  afternoon and evening, which any weekday can change), for the family members you choose. Those can ring when it's time
+  to start, when they should be done, or both, and stay quiet once ticked off. Off by default; turn it on per Portal in Settings.
+  On Android 10 Portals, Settings also asks for "display over other apps", so the Stop
+  button can appear while another app or the screensaver is showing.
 - **Weather** — free Open-Meteo forecasts: current conditions in the sidebar, daily
   highs in the week header, an hour-accurate forecast on each event.
 
@@ -69,6 +77,8 @@ other in step over Wi-Fi — no account, no cloud.
   one-time, add on the board or the page, long-press to remove) — but with no stars:
   each member's header shows a simple **done-so-far progress bar**, and everything
   resets the next morning. Finishing the list is the point.
+- **Fixed time** — give an item its own start and end, such as homework from 16:00 to
+  17:00. With routine alarms on, it rings at the start.
 - **Off by default.** The tab only appears once you switch Routines on (setup wizard
   or Settings → Board tabs), so families who don't want it never see it.
 

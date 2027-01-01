@@ -171,13 +171,13 @@ class RoutinesTab(
                 }
                 if (inSection.isEmpty()) continue
                 if (showHeaders) cardsBox.addView(TextView(ctx).apply {
-                    text = "${sectionIcon[section] ?: ""}  ${section.replaceFirstChar { it.uppercase() }}"
+                    text = "${sectionIcon[section] ?: ""}  ${Routines.sectionName(section)}"
                     textSize = 12f
                     setTextColor(MUTED)
                     typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                     letterSpacing = 0.08f
                 }, lp(top = dp(2), bottom = dp(6)))
-                for (c in inSection.sortedBy { doneToday.contains(it.optString("id")) }) {
+                for (c in inSection.sortedWith(compareBy({ it.optString("id") in doneToday }, { it.optString("start") }))) {
                     cardsBox.addView(itemCard(c, color, name, member, doneToday), lp(bottom = dp(10)))
                 }
             }
@@ -207,13 +207,23 @@ class RoutinesTab(
             text = c.optString("icon").ifEmpty { "✅" }
             textSize = 24f
         }, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(12) })
-        card.addView(TextView(ctx).apply {
+        val title = TextView(ctx).apply {
             text = c.optString("title")
             textSize = 16.5f
             setTextColor(if (done) Color.WHITE else INK)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
+        }
+        val time = Routines.timeRange(ctx, c)
+        card.addView(LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(title)
+            if (time.isNotEmpty()) addView(TextView(ctx).apply {
+                text = time
+                textSize = 13f
+                setTextColor(if (done) Color.WHITE else MUTED)
+            })
         }, LinearLayout.LayoutParams(0, WRAP, 1f))
         if (c.optBoolean("oneTime")) card.addView(TextView(ctx).apply {
             text = "1×"
