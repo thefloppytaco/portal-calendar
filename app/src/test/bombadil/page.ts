@@ -50,7 +50,8 @@ const data = extract(({ window: w }) => {
 export const noSidewaysScroll = always(() => view.current.sideways.length === 0);
 export const oneMenuButtonIsCurrent = always(() => !view.current.ready || view.current.current === 1);
 export const panelBlocksThePageBehindIt = always(() => view.current.inert === (view.current.sheet ? 3 : 0));
-export const onlyThisPagesCards = always(() => view.current.wrongCards.length === 0);
+// Going back changes the address a moment before the page follows.
+export const onlyThisPagesCards = always(eventually(() => view.current.wrongCards.length === 0).within(2, "seconds"));
 export const buttonsHaveNames = always(() => view.current.nameless.length === 0);
 export const noNonsenseText = always(() => view.current.nonsense === "");
 export const typedTextNeverRuns = always(() => !view.current.ran);
