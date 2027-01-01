@@ -109,13 +109,17 @@ class App : Application() {
     private val dataListeners = CopyOnWriteArraySet<() -> Unit>()
     fun addDataListener(l: () -> Unit) = dataListeners.add(l)
     fun removeDataListener(l: () -> Unit) = dataListeners.remove(l)
+    private val dataChanged = Runnable {
+        dataListeners.forEach { it() }
+        TaskHistory.note(this)
+        EventAlarm.arm(this) // chores and routines can ring too
+        Timers.arm(this)
+    }
+
+    /** Changes that arrive faster than the board can redraw share one refresh, or it would freeze. */
     fun notifyDataChanged() {
-        main.post {
-            dataListeners.forEach { it() }
-            TaskHistory.note(this)
-            EventAlarm.arm(this) // chores and routines can ring too
-            Timers.arm(this)
-        }
+        main.removeCallbacks(dataChanged)
+        main.post(dataChanged)
     }
 
     private fun onDreamEvent(action: String) {
