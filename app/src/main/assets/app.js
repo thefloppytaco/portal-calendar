@@ -111,7 +111,7 @@ const LOAD = {
   weather: async () => { weather = await call('/api/weather'); },
   birthdays: async () => { birthdays = await call('/api/birthdays'); },
 };
-const NEEDS = {Today: ['events', 'chores', 'rewards', 'meals', 'lists', 'timers', 'weather', 'birthdays'], Calendar: ['calendar'], Shopping: ['lists', 'shops'], Kids: ['chores', 'routines', 'rewards']};
+const NEEDS = {Today: ['events', 'chores', 'routines', 'rewards', 'meals', 'lists', 'timers', 'weather', 'birthdays'], Calendar: ['calendar'], Shopping: ['lists', 'shops'], Kids: ['chores', 'routines', 'rewards']};
 let loaded = new Set();
 async function refresh() {
   const p = page(), now = Quick.iso(new Date());
@@ -207,6 +207,15 @@ const forToday = items => {
   const now = new Date(), iso = Quick.iso(now);
   return items.filter(c => c.oneTime ? c.date === iso : (c.days || []).includes(now.getDay() + 1));
 };
+/** Everyone's routines for today side by side, in the order of the day. Nothing at all if the family has none. */
+function routinesToday() {
+  if (!routineStatus.items.length) return '';
+  const order = Object.keys(SECTION_ICON), mine = forToday(routineStatus.items).sort((a, b) => order.indexOf(a.section) - order.indexOf(b.section) || (a.start || '').localeCompare(b.start || ''));
+  const known = routineStatus.members.map(m => m.id), done = c => routineStatus.doneToday.includes(c.id);
+  const groups = [...routineStatus.members.map(m => [m.name, mine.filter(c => c.memberId === m.id)]), ['Anyone', mine.filter(c => !known.includes(c.memberId))]].filter(([, list]) => list.length);
+  return `<div class="card full"><h2>Routines today</h2>${groups.length ? `<div class="cols" style="margin-bottom:0">${groups.map(([name, list]) => `<div><h3 class="part">${esc(name)}, ${list.filter(done).length} of ${list.length} done</h3>
+    ${list.map(c => tickRow(done(c), c.title, c.section === 'anytime' ? '' : routineTime(c) || SECTION_NAME[c.section], `tick('routines', '${esc(c.id)}')`)).join('')}</div>`).join('')}</div>` : 'No routines today'}</div>`;
+}
 function today() {
   const now = Date.now(), iso = Quick.iso(new Date());
   const next = upcoming.find(e => !e.allDay && e.end > now);
@@ -231,6 +240,7 @@ function today() {
     <div class="card"><h2>Chores today</h2>${chores.map(c => tickRow(choreStatus.doneToday.includes(c.id), c.title, memberName(c.memberId), `tick('chores', '${esc(c.id)}')`)).join('') || 'No chores today'}</div>
     <div class="two"><button class="card" onclick="go('Meals')"><h2>Dinner</h2>${esc(dinner ? dinner.text : 'Not planned')}</button>
       <button class="card" onclick="go('Shopping')"><h2>Shopping</h2>${left ? left + ' to buy' : 'All done'}</button></div>
+    ${routinesToday()}
     ${soon ? `<button class="plain card" onclick="go('Birthdays')">🎂 ${esc(soon.countdown)}</button>` : ''}</div>`];
 }
 async function stopRinging() {
