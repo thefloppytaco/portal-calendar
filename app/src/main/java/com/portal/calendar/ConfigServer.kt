@@ -25,6 +25,9 @@ class ConfigServer(
     } catch (e: IllegalArgumentException) {
         newFixedLengthResponse(Response.Status.BAD_REQUEST, "application/json",
             "{\"error\":${jsonStr(e.message ?: "invalid input")}}")
+    } catch (e: org.json.JSONException) {
+        newFixedLengthResponse(Response.Status.BAD_REQUEST, "application/json",
+            "{\"error\":${jsonStr("something is missing or wrong in that request: ${e.message}")}}")
     } catch (e: Exception) {
         newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "application/json",
             "{\"error\":${jsonStr(e.message ?: e.javaClass.simpleName)}}")

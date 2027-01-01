@@ -29,7 +29,7 @@ object Meals {
     fun mutate(ctx: Context, action: JSONObject): String {
         when (action.getString("action")) {
             "setMeal" -> {
-                val date = action.getString("date")
+                val date = Data.checkDate(action.getString("date")).toString()
                 val slot = action.getString("slot")
                 if (slot !in SLOTS) throw IllegalArgumentException("unknown meal slot")
                 val text = action.optString("text").trim()
