@@ -44,7 +44,6 @@
     padding: 12px 16px; background: #f0584c; color: #fff; font-weight: 600;
   }
   button.ghost { background: #eae6dc; color: #333a45; }
-  #routineBox .cal-url { display: block; word-break: normal; }
   button.del, button.edit { background: none; color: #f0584c; font-size: 22px; padding: 4px 8px; flex: none; }
   input[type=text], input[type=url], input[type=password], input[type=date], input[type=time],
   input[type=number], select, textarea {
@@ -121,16 +120,10 @@
   <main id="screen"></main>
   <div id="cards">
 
+  <div class="cols" data-page="Chores" id="choreBox" hidden></div>
   <div class="card" data-page="Chores" hidden>
-    <strong>Stars this week</strong>
-    <div id="starBox" style="margin-top:8px;"></div>
-  </div>
-
-  <div class="card" data-page="Chores" hidden>
-    <strong>Chores</strong>
-    <div id="choreBox" style="margin-top:8px;"></div>
-    <div style="border-top:1px solid #efece4;margin-top:14px;padding-top:12px;">
-      <strong style="font-size:14px;">Add a chore</strong>
+    <strong class="keep">Add a chore</strong>
+    <div>
       <div id="choreBank" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"></div>
       <div class="row2" style="margin-top:8px;">
         <select id="chIcon" style="margin:0;flex:none;width:84px;">
@@ -173,12 +166,10 @@
     <div id="rwMsg" class="msgline"></div>
   </div>
 
+  <div class="cols" data-page="Routines" id="routineBox" hidden></div>
   <div class="card" data-page="Routines" hidden>
-    <strong>Routines</strong>
-    <div style="font-size:13px;color:#737983;margin:6px 0 10px;">Get-ready checklists for the kids — pack homework, lunch, brush teeth. They tick each one off on the board; everything resets the next morning. No stars, just a tidy list. Turn the board tab on under <strong>More → Portal tabs</strong>.</div>
-    <div id="routineBox" style="margin-top:8px;"></div>
-    <div style="border-top:1px solid #efece4;margin-top:14px;padding-top:12px;">
-      <strong id="rtForm" style="font-size:14px;scroll-margin-top:16px;">Add an item</strong>
+    <strong id="rtForm" class="keep" style="scroll-margin-top:16px;">Add an item</strong>
+    <div>
       <div id="routineBank" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"></div>
       <div class="row2" style="margin-top:8px;">
         <select id="rtIcon" style="margin:0;flex:none;width:84px;">
@@ -1659,48 +1650,44 @@ function memberName(id){
   return m ? m.name : 'Anyone';
 }
 
+const daysText = c => c.oneTime ? 'One time · ' + (c.date || '')
+  : (c.days || []).length === 7 ? 'Every day'
+  : [...c.days || []].sort((a, b) => a - b).map(d => ['','Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d]).join(' ');
+
+/** A card for each person with what's theirs, and one for anything that isn't a person's. */
+function kidCards(members, items, head, rows){
+  const known = new Set(members.map(m => m.id)), spare = items.filter(c => !known.has(c.memberId));
+  const people = spare.length ? [...members, {name: 'Anyone', color: '#8b949e'}] : members;
+  return people.map(m => {
+    const mine = m.id ? items.filter(c => c.memberId === m.id) : spare, [beside, under] = m.id ? head(m) : ['', ''];
+    return `<div class="card"><div style="display:flex;align-items:center;gap:12px;">
+      <span class="face" style="background:${esc(m.color)};color:${textOn(m.color, 'auto')}" aria-hidden="true">${esc([...m.name][0] || '')}</span>
+      <b style="flex:1;min-width:0;font-size:19px;">${esc(m.name)}</b>${beside}</div>${under}${rows(mine) || '<div class="note" style="margin-top:8px;">Nothing yet</div>'}</div>`;
+  }).join('') || '<div class="card empty">Add your family first, under More, People.</div>';
+}
+
 function renderChores(){
   const st = choreStatus;
-  // Star tally with editable weekly goals
-  document.getElementById('starBox').innerHTML = (st.members || []).map(m => {
-    const stars = st.stars[m.id] || 0;
-    const goal = st.goals[m.id] || 10;
-    const pct = Math.min(100, Math.round(stars / goal * 100));
-    return `<div style="margin-bottom:12px;">
-      <div style="display:flex;align-items:center;gap:8px;">
-        <div class="dot" style="background:${esc(m.color)};"></div>
-        <strong style="flex:1;">${esc(m.name)}</strong>
-        <span>⭐ ${stars} / </span>
-        <input type="number" value="${goal}" min="1" max="99" style="width:64px;margin:0;padding:6px;"
-               onchange="choreAct({action:'setGoal',memberId:'${esc(m.id)}',goal:parseInt(this.value)||10})">
-      </div>
-      <div style="background:#efece4;border-radius:6px;height:10px;margin-top:6px;overflow:hidden;">
-        <div style="background:${esc(m.color)};width:${pct}%;height:100%;"></div>
-      </div>
-    </div>`;
-  }).join('') || '<div class="empty">Add family members first (More → People)</div>';
-
-  // Chore list
-  const dayNames = ['','Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-  if (!typingIn('choreBox')) document.getElementById('choreBox').innerHTML = (st.chores || []).map(c => {
-    const days = c.oneTime ? ('One time · ' + (c.date || ''))
-      : (c.days || []).length === 7 ? 'Every day'
-      : (c.days || []).map(d => dayNames[d]).join(' ');
-    return `<div class="cal-row">
+  if (!typingIn('choreBox')) document.getElementById('choreBox').innerHTML = kidCards(st.members, st.chores, m => {
+    const stars = st.stars[m.id] || 0, goal = st.goals[m.id] || 10;
+    return [`<span style="flex:none;">⭐ ${stars} /</span>
+      <input type="number" value="${goal}" min="1" max="99" aria-label="Weekly star goal for ${esc(m.name)}" style="width:64px;flex:none;margin:0;padding:6px;"
+        onchange="choreAct({action:'setGoal',memberId:'${esc(m.id)}',goal:parseInt(this.value)||10})">`,
+      `<div class="meter"><div style="background:${esc(m.color)};width:${Math.min(100, stars / goal * 100)}%"></div></div>`];
+  }, mine => mine.map(c => `<div class="cal-row">
       <span style="font-size:20px;">${esc(c.icon || '⭐')}</span>
       <div class="grow">
         <div class="cal-name">${esc(c.title)}</div>
-        <div class="cal-url" style="display:block;">${c.turnIds ? '🔄 ' + esc(c.turnIds.filter(id => st.members.some(m => m.id === id)).map(memberName).join(' → '))
-          + ` · ${c.turns === 'week' ? 'weekly' : 'each time'} · now ${esc(memberName(c.memberId))}` : esc(memberName(c.memberId))} · ${esc(days)}</div>
+        <div class="cal-url">${c.turnIds ? '🔄 ' + esc(c.turnIds.filter(id => st.members.some(m => m.id === id)).map(memberName).join(' → '))
+          + ` · ${c.turns === 'week' ? 'weekly' : 'each time'} · ` : ''}${esc(daysText(c))}</div>
         <div class="choretimes" title="Alarm times. Turn on chore alarms in Settings.">
           ${[['Start', 'Start'], ['End', 'Done by']].map(([edge, label]) => `<label>${label}
             <input type="time" value="${esc(c['alarm' + edge] || '')}"
               onchange="choreAct({action:'setAlarm',choreId:'${esc(c.id)}',edge:'${edge}',time:this.value})"></label>`).join('')}
         </div>
       </div>
-      <button class="del" onclick="choreAct({action:'deleteChore',choreId:'${esc(c.id)}'})">✕</button>
-    </div>`;
-  }).join('') || '<div class="empty">No chores yet</div>';
+      <button class="del" onclick="choreAct({action:'deleteChore',choreId:'${esc(c.id)}'})" aria-label="Remove ${esc(c.title)}">✕</button>
+    </div>`).join(''));
 
   // Member chips for the add form — tap to include several kids at once.
   if (!choreSelMembers.length && st.members && st.members.length)
@@ -1775,7 +1762,8 @@ function tickTimers(){
   timers.forEach(t => {
     const s = Math.max(0, Math.ceil((t.remaining - (t.paused ? 0 : Date.now() - timersAt)) / 1000));
     const el = document.querySelector(`[data-timer="${t.id}"]`);
-    if (el) el.textContent = s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} left` : "Time's up";
+    const two = n => String(n).padStart(2, '0'), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+    if (el) el.textContent = s ? `${h ? h + ':' + two(m) : m}:${two(s % 60)} left` : "Time's up";
   });
 }
 setInterval(tickTimers, 1000);
@@ -1849,6 +1837,7 @@ const ROUTINE_BANK = [
   ['🦷','Brush teeth'],['🛏️','Make the bed'],['👕','Get dressed'],
   ['🍎','Eat breakfast'],['📱','Charge devices'],['🌙','Pajamas on']];
 const SECTION_ICON = {morning:'☀️', afternoon:'🌤️', evening:'🌙', fixed:'🕒', anytime:'🔁'};
+const SECTION_NAME = {morning:'Morning', afternoon:'Afternoon', evening:'Evening', fixed:'Fixed time', anytime:'Anytime'};
 const clock = t => new Date('2000-01-01T' + t).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
 const routineTime = c => c.section === 'fixed' ? clock(c.start) + ' – ' + clock(c.end) : '';
 
@@ -1890,29 +1879,20 @@ function toggleRoutineDay(v){
   renderRoutineDayChips();
 }
 
-function routineMemberName(id){
-  const m = (routineStatus?.members || []).find(m => m.id === id);
-  return m ? m.name : 'Anyone';
-}
-
 function renderRoutines(){
   const st = routineStatus;
-  const dayNames = ['','Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-  document.getElementById('routineBox').innerHTML = (st.items || []).map(c => {
-    const days = c.oneTime ? ('One time · ' + (c.date || ''))
-      : (c.days || []).length === 7 ? 'Every day'
-      : (c.days || []).map(d => dayNames[d]).join(' ');
-    const sec = SECTION_ICON[c.section || 'morning'] || '';
-    return `<div class="cal-row">
+  document.getElementById('routineBox').innerHTML = kidCards(st.members, st.items, () => ['', ''], mine => Object.keys(SECTION_ICON).map(sec => {
+    const part = mine.filter(c => (c.section || 'morning') === sec).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
+    return part.length ? `<h3 class="part">${SECTION_ICON[sec]} ${SECTION_NAME[sec]}</h3>` + part.map(c => `<div class="cal-row">
       <span style="font-size:20px;">${esc(c.icon || '✅')}</span>
       <div class="grow">
         <div class="cal-name">${esc(c.title)}</div>
-        <div class="cal-url">${sec} ${routineTime(c) ? esc(routineTime(c)) + ' · ' : ''}${esc(routineMemberName(c.memberId))} · ${esc(days)}</div>
+        <div class="cal-url">${routineTime(c) ? esc(routineTime(c)) + ' · ' : ''}${esc(daysText(c))}</div>
       </div>
       <button class="edit" onclick="editRoutine('${esc(c.id)}')" aria-label="Edit ${esc(c.title)}">✎</button>
       <button class="del" onclick="deleteRoutine('${esc(c.id)}')" aria-label="Remove ${esc(c.title)}">✕</button>
-    </div>`;
-  }).join('') || '<div class="empty">No routine items yet</div>';
+    </div>`).join('') : '';
+  }).join(''));
 
   const editing = !!routineEditId;
   document.getElementById('rtForm').textContent = editing ? 'Edit item' : 'Add an item';

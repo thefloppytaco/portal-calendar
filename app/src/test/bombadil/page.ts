@@ -9,7 +9,12 @@ const PAGES = ["Today", "Calendar", "Shopping", "Kids", "More", "Event", "Meals"
   "Shop", "Alarms", "People", "Calendars", "Screen", "Tabs", "Lock", "Backup", "Portals", "AI", "Version", "Menu", "Help"];
 // Markup that would leave a mark if the page ever ran it, quotes that would end an onclick, and the long or empty.
 const WORDS = ["<img src=x onerror=document.body.dataset.ran=1>", "'),(document.body.dataset.ran=1)//", "\"><b class=ran>x</b>", "O'Brien & \"Co\" \\",
-  "Milk, eggs, , milk", "   ", "0", "-5", "\u{1F9B7}\u{1F468}\u200D\u{1F469}\u200D\u{1F467}", "W".repeat(300), "swim every Tuesday 25:99", "31 February", "constructor", "مرحبا"];
+  "Milk, eggs, , milk", "   ", "0", "-5", "\u{1F9B7}\u{1F468}\u200D\u{1F469}\u200D\u{1F467}", "W".repeat(300), "swim every Tuesday 25:99", "31 February", "constructor", "مرحبا",
+  "https://example.com/a.ics", "1234", "longenough", "Soup"];
+// What people type after tapping +, good and bad, for each kind.
+const SAID: [string, string][] = [["Event", "Dentist Tuesday 3pm"], ["Event", "Swimming every Friday 16:00 for 90 minutes"], ["Event", "Party 31 February"], ["Event", "Holiday 24 December"],
+  ["Shopping", "Milk, eggs, , milk"], ["Shopping", "<b class=ran>x</b>"], ["Chore", "Bo tidy up Saturday"], ["Chore", "Ann sweep every weekday"], ["Chore", "sweep"],
+  ["Routine", "Ann brush teeth morning"], ["Routine", "stretch evening"], ["Meal", "Soup on Friday"], ["Meal", "Toast for breakfast tomorrow"], ["Birthday", "Zoe 12 January 2018"], ["Birthday", "Zoe 30 February"], ["Birthday", "Zoe"]];
 
 // ----- what the page shows -----
 const shown = (e: Element) => e.checkVisibility({ visibilityProperty: true });
@@ -68,9 +73,27 @@ const fill = registerCustomAction("fill", async (d, _w, nth: number, text: strin
 });
 
 // Every choice is listed, rather than drawn here, so that a failing run can be repeated.
+const say = registerCustomAction("say", async (d, _w, kind: string, text: string) => {
+  if (d.getElementById("sheet")!.hidden) d.querySelector<HTMLElement>("#float [aria-label='Add something']")?.click();
+  const sheet = d.getElementById("sheet")!, typed = () => d.getElementById("typed") as HTMLInputElement | null;
+  [...sheet.querySelectorAll("button")].find(b => b.textContent === kind)?.click();
+  if (!typed()) return;
+  typed()!.value = text;
+  typed()!.form!.requestSubmit();
+});
+const upload = registerCustomAction("upload", async (d, w, nth: number, good: boolean) => {
+  const fields = d.querySelectorAll<HTMLInputElement>("input[type=file]"), e = fields[nth % fields.length], files = new (w as any).DataTransfer();
+  const c = d.createElement("canvas"); c.width = c.height = 20;
+  const photo = await new Promise<Blob | null>(done => c.toBlob(done, "image/jpeg"));
+  files.items.add(new (w as any).File([good ? photo : "not a photo"], "a.jpg", { type: "image/jpeg" }));
+  e.files = files.files;
+  e.dispatchEvent(new Event("change", { bubbles: true }));
+});
+
 export const person = weighted([
   [60, clicks],
   [25, actions(() => WORDS.flatMap((text, i) => Array.from({ length: 12 }, (_, nth) => fill(nth, text, i))))],
   [12, actions(() => PAGES.map(p => open(p)))],
+  [6, actions(() => SAID.map(s => say(...s)))], [2, actions(() => [0, 1, 2, 3].flatMap(n => [upload(n, true), upload(n, false)]))],
   [8, inputs], [5, navigation], [5, scroll], [3, viewports],
 ]);

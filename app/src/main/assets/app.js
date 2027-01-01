@@ -59,8 +59,16 @@ const HELP = [
 const store = { // private browsing can refuse storage
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }};
-async function call(path, body) {
-  const r = await fetch(path, body && {method: 'POST', body: JSON.stringify(body)});
+const sending = new Map();
+/** Asks the Portal for something, or sends it something. A second tap while it's on its way shares the first one's answer. */
+function call(path, body) {
+  const json = body && JSON.stringify(body), key = path + json;
+  if (!body) return ask(path);
+  if (!sending.has(key)) sending.set(key, ask(path, json).finally(() => sending.delete(key)));
+  return sending.get(key);
+}
+async function ask(path, json) {
+  const r = await fetch(path, json && {method: 'POST', body: json});
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || 'The Portal did not answer');
   return data;
@@ -182,7 +190,7 @@ function drawPage() {
   if (!main) {
     const [title, intro] = PAGES[p];
     el('screen').innerHTML = `<div class="head sub-page">${menu.includes(p) ? '<span style="width:4px"></span>' : `<button class="round" style="background:none;color:inherit" aria-label="Back" onclick="back()">${svg(ICON.back)}</button>`}
-      <h1 style="flex:1">${title}</h1>${helpButton}</div>${cards === 1 && p !== 'Event' ? '' : `<p class="sub">${intro}</p>`}${p === 'Menu' ? menuEditor() : p === 'Help' ? helpPage() : ''}`;
+      <h1 style="flex:1">${title}</h1>${helpButton}</div>${cards === 1 && !['Event', 'Chores', 'Routines'].includes(p) ? '' : `<p class="sub">${intro}</p>`}${p === 'Menu' ? menuEditor() : p === 'Help' ? helpPage() : ''}`;
     return;
   }
   const waiting = NEEDS[p] && !loaded.has(p);
@@ -371,9 +379,9 @@ async function itemSheet(id) {
   const l = shoppingList(), item = l.items.find(i => i.id === id);
   let options = '';
   if (l.shopId) try { options = (await call('/api/aisles')).shops.find(x => x.id === l.shopId).aisles.map(a => `<option ${a.name === item.aisle ? 'selected' : ''}>${esc(a.name)}</option>`).join(''); } catch (e) {}
-  sheet(`<h2>${esc(item.text)}</h2>${options ? `<label>Aisle in ${esc(l.shop)}<select id="itAisle">${item.aisle === 'Other' ? '<option selected disabled>Not known yet</option>' : ''}${options}</select></label><button class="wide" id="itMove">Always put it there</button>` : ''}
+  sheet(`<h2>${esc(item.text)}</h2>${options ? `<label>Aisle in ${esc(l.shop)}<select id="itAisle">${item.aisle === 'Other' ? '<option value="" selected disabled>Not known yet</option>' : ''}${options}</select></label><button class="wide" id="itMove">Always put it there</button>` : ''}
     <button class="ghost wide" id="itDelete">Remove from the list</button>`);
-  if (options) el('itMove').onclick = async () => { const aisle = el('itAisle').value; closeSheet(); try { await call('/api/aisles', {action: 'move', shopId: l.shopId, text: item.text, aisle}); await refresh(); toast(`${item.text} now goes in ${aisle}`); } catch (e) { toast(e.message); } };
+  if (options) el('itMove').onclick = async () => { const aisle = el('itAisle').value; if (!aisle) return el('itAisle').focus(); closeSheet(); try { await call('/api/aisles', {action: 'move', shopId: l.shopId, text: item.text, aisle}); await refresh(); toast(`${item.text} now goes in ${aisle}`); } catch (e) { toast(e.message); } };
   el('itDelete').onclick = () => { closeSheet(); listCall({action: 'deleteItem', itemId: id}); };
 }
 
@@ -477,10 +485,10 @@ async function understand() {
   if (el('tyMore')) el('tyMore').onclick = () => { closeSheet(); newEvent(q); };
 }
 async function saveTyped(q) {
-  const {title, date, days} = q, memberIds = [q.memberId];
+  const {title, date, days} = q, memberIds = [q.memberId], what = kind; // they may tap another kind while this is saving
   let list;
   try {
-    if (kind === 'Shopping') {
+    if (what === 'Shopping') {
       await LOAD.lists();
       list = page() === 'Shopping' ? shoppingList() : groceryList();
       if (!list) { pageLists = await call('/api/lists', {action: 'addList', name: 'Groceries'}); list = groceryList(); }
@@ -490,12 +498,12 @@ async function saveTyped(q) {
       Chore: () => call('/api/chores', {action: 'addChore', title, memberIds, ...(days ? {days} : {oneTime: true, date})}),
       Routine: () => call('/api/routines', {action: 'addItem', title, memberIds, days, section: q.section}),
       Meal: async () => { await LOAD.meals(); const r = mealState.recipes.find(r => r.title.toLowerCase() === title.toLowerCase()); return call('/api/meals', {action: 'setMeal', date, slot: q.slot, text: title, recipeId: r ? r.id : ''}); },
-      Birthday: () => call('/api/birthdays', {action: 'add', name: title, date, showAge: q.showAge})}[kind]());
+      Birthday: () => call('/api/birthdays', {action: 'add', name: title, date, showAge: q.showAge})}[what]());
     closeSheet(); enter();
-    toast(kind === 'Shopping' ? `Added to ${list.name}` : kind === 'Event' ? 'Added. It shows on the Portal within minutes' : 'Added');
-    if (kind === 'Event') setTimeout(refresh, 8000);
+    toast(what === 'Shopping' ? `Added to ${list.name}` : what === 'Event' ? 'Added. It shows on the Portal within minutes' : 'Added');
+    if (what === 'Event') setTimeout(refresh, 8000);
   } catch (e) {
-    if (kind === 'Shopping' && el('typed')) el('typed').value = q.items.join(', '); // the ones still to add
+    if (what === 'Shopping' && el('typed')) el('typed').value = q.items.join(', '); // the ones still to add
     show('typedMsg', e.message, false);
   }
 }

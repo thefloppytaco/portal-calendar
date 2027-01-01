@@ -18,6 +18,8 @@ input[type=checkbox], input[type=radio] { accent-color: var(--green); margin: 0;
 input[type=range] { accent-color: var(--accent) !important; }
 #cards label[for] { display: block; }
 #cards .step { font-size: 15px; font-weight: 600; color: var(--ink); margin: 16px 0 4px; }
+.cols .cal-row .cal-url { display: block; word-break: normal; }
+.part { font-size: 14px; font-weight: 600; color: var(--muted); margin: 14px 0 0; }
 .unit { color: var(--muted); flex: none; margin-left: -4px; }
 .msgline:empty { display: none; }
 .row2:has(+ .msgline:empty) { margin-bottom: 0; }
@@ -25,8 +27,8 @@ input[type=range] { accent-color: var(--accent) !important; }
 /* The settings cards' own light greys are too faint to read. */
 [style*="#737983"], [style*="#8b949e"], [style*="#a3a8b0"], [style*="#9aa0a8"] { color: var(--muted) !important; }
 /* A page with one card has its title at the top already. */
-#cards.one > .card > strong:first-child:not(#evHeading) { display: none; }
-#cards.one > .card > strong:first-child:not(#evHeading) + * { margin-top: 0 !important; }
+#cards.one > .card > strong:first-child:not(#evHeading, .keep) { display: none; }
+#cards.one > .card > strong:first-child:not(#evHeading, .keep) + * { margin-top: 0 !important; }
 [hidden] { display: none !important; }
 
 .head { display: flex; align-items: flex-start; gap: 6px; margin-bottom: 16px; }
@@ -124,7 +126,8 @@ h2.date { margin: 16px 0 8px; }
   .cols > * { margin: 0 !important; min-width: 0; }
   #cards { columns: var(--count) 340px; column-gap: 16px; } /* columns, not a grid: a tall card leaves no hole beside it */
   #cards > * { break-inside: avoid; margin: 0 0 16px; }
-  #cards.one > * { max-width: 640px; }
+  #cards.one > .card { max-width: 640px; }
+  #cards > .cols { column-span: all; }
   .cols > .full { grid-column: 1 / -1; }
   .cols > :only-child { max-width: 640px; }
   .cols.today { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; } /* boxes of one size, that fill the row */
