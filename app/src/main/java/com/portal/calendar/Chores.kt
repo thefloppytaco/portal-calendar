@@ -133,7 +133,8 @@ object Chores {
                             .put("icon", action.optString("icon").ifEmpty { "⭐" })
                         if (action.optBoolean("oneTime", false)) {
                             chore.put("oneTime", true)
-                            chore.put("date", action.optString("date").ifEmpty { dayFmt().format(Date()) })
+                            chore.put("date", action.optString("date").ifEmpty { dayFmt().format(Date()) }
+                                .also { Data.checkDate(it) })
                         } else {
                             chore.put("days", action.optJSONArray("days")
                                 ?: JSONArray(listOf(1, 2, 3, 4, 5, 6, 7)))

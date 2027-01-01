@@ -38,6 +38,7 @@ object Weather {
     fun set(ctx: Context, lat: Double?, lon: Double?, label: String?, unit: String?) {
         val e = prefs(ctx).edit()
         if (lat != null && lon != null) {
+            require(lat in -90.0..90.0 && lon in -180.0..180.0) { "that isn't a place on the map" }
             e.putFloat("wx_lat", lat.toFloat()).putFloat("wx_lon", lon.toFloat())
         }
         label?.let { e.putString("wx_label", it) }

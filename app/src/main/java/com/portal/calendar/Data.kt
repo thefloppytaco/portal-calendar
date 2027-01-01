@@ -4,6 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import java.io.File
 import java.io.FileOutputStream
+import java.time.LocalDate
 
 /**
  * Tiny JSON-file persistence for the family-hub data (members, lists, chores,
@@ -19,6 +20,10 @@ import java.io.FileOutputStream
  * network I/O inside one.
  */
 object Data {
+    /** A real "yyyy-MM-dd": anything else would be saved where nobody sees it, or on another day. */
+    fun checkDate(date: String): LocalDate = runCatching { LocalDate.parse(date) }
+        .getOrElse { throw IllegalArgumentException("that isn't a date") }
+
     @Synchronized
     fun readArray(ctx: Context, name: String): JSONArray = readImpl(ctx, name)
 

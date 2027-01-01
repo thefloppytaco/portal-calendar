@@ -93,7 +93,8 @@ object Routines {
                             .put("icon", action.optString("icon").ifEmpty { "✅" })
                         if (action.optBoolean("oneTime", false)) {
                             item.put("oneTime", true)
-                            item.put("date", action.optString("date").ifEmpty { dayFmt().format(Date()) })
+                            item.put("date", action.optString("date").ifEmpty { dayFmt().format(Date()) }
+                                .also { Data.checkDate(it) })
                         } else {
                             item.put("days", action.optJSONArray("days")
                                 ?: JSONArray(listOf(1, 2, 3, 4, 5, 6, 7)))
