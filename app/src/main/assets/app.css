@@ -18,7 +18,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--green); margin: 0;
 input[type=range] { accent-color: var(--accent) !important; }
 #cards label[for] { display: block; }
 #cards .step { font-size: 15px; font-weight: 600; color: var(--ink); margin: 16px 0 4px; }
-.cols .cal-row .cal-url { display: block; word-break: normal; }
+.cols .cal-row .cal-url, .wide .cal-url { display: block; word-break: normal; }
 .went { flex: none; font-size: 14px; font-weight: 600; text-align: right; }
 .went small { display: block; font-weight: 400; color: var(--muted); }
 .went.good { color: var(--green); } .went.bad { color: #b3261e; } .went.late { color: #8a5a00; }

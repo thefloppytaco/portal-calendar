@@ -44,8 +44,9 @@ class EventAlarmService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
-        if (intent?.getBooleanExtra(EXTRA_STOP, false) == true) {
-            silence()
+        val stop = intent?.getStringExtra(EXTRA_STOP)
+        if (stop != null) {
+            silence(stop)
             startForeground(NOTIFICATION_ID, notification())
             stopSelf(startId) // stays up if another alarm is already on its way in
             return START_NOT_STICKY
@@ -89,11 +90,12 @@ class EventAlarmService : Service() {
     }
 
     override fun onDestroy() {
-        silence()
+        silence("limit") // Stop and Snooze have silenced it by now
         super.onDestroy()
     }
 
-    private fun silence() {
+    private fun silence(how: String) {
+        if (ringing) AlarmLog.ended(this, how)
         handler.removeCallbacksAndMessages(null)
         track?.run { runCatching { stop() }; release() }
         track = null
@@ -166,8 +168,8 @@ class EventAlarmService : Service() {
         }
 
         /** Queued behind any start: stopService right after one makes Android crash the app. */
-        fun stop(ctx: Context) {
-            ctx.startForegroundService(Intent(ctx, EventAlarmService::class.java).putExtra(EXTRA_STOP, true))
+        fun stop(ctx: Context, how: String = "stop") {
+            ctx.startForegroundService(Intent(ctx, EventAlarmService::class.java).putExtra(EXTRA_STOP, how))
         }
     }
 }

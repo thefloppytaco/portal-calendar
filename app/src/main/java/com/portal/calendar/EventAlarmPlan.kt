@@ -42,13 +42,16 @@ object EventAlarmPlan {
      * the moment most recently rung, 0 if none.
      */
     fun next(items: List<Item>, lastRung: Long, now: Long): Ring? {
-        // A lastRung in the future means the clock was set back: ignore it.
-        val after = if (lastRung > now) now - GRACE_MS else maxOf(lastRung, now - GRACE_MS)
-        val due = items.filter { it.at > after }
+        val due = items.filter { it.at > after(lastRung, now) }
         val at = due.minOfOrNull { it.at } ?: return null
         // The same event is often on several family members' calendars: name it once.
         return Ring(at, due.filter { it.at == at }.map { it.due }.distinct())
     }
+
+    /** Only what is due later than this can still ring. */
+    fun after(lastRung: Long, now: Long): Long =
+        // A lastRung in the future means the clock was set back: ignore it.
+        if (lastRung > now) now - GRACE_MS else maxOf(lastRung, now - GRACE_MS)
 
     /** Whether an alarm set for [at] should sound when it arrives at [now]. */
     fun stillRings(at: Long, lastRung: Long, now: Long) = at != lastRung && now - at < LATE_MS

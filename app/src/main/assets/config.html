@@ -120,6 +120,7 @@
   <main id="screen"></main>
   <div id="cards">
 
+  <div class="wide" data-page="AlarmLog" id="alarmLogBox" hidden></div>
   <div class="wide" data-page="History" id="historyBox" hidden></div>
   <div class="cols" data-page="Chores" id="choreBox" hidden></div>
   <div class="card" data-page="Chores" hidden>
@@ -481,6 +482,7 @@
 
   <div class="card" data-page="Alarms" hidden>
     <strong>Event alarm</strong>
+    <button class="ghost" style="display:block;margin-top:10px;" onclick="go('AlarmLog')">See what rang, and what is next</button>
     <label style="display:flex;align-items:center;gap:10px;margin-top:10px;font-size:15px;color:#333a45;">
       <input type="checkbox" id="alarmToggle" onchange="postAlarm({enabled: this.checked})" style="width:22px;height:22px;flex:none;">
       Sound an alarm when something is due

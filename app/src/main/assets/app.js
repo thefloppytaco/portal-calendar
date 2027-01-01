@@ -21,6 +21,7 @@ const PAGES = {
   Chores: ['Chores', 'Jobs that earn stars. Set times if you want the Portal to ring.', () => loadChores()],
   Rewards: ['Rewards', 'What stars can buy. Children ask on the Portal, and you say yes or no.', () => rewardAct()],
   Birthdays: ['Birthdays', 'Shown every year, with a countdown for the last 30 days.', () => birthdayAct()],
+  AlarmLog: ['Alarm log', 'What was due to ring, and what happened. It goes back two weeks.', () => loadAlarmLog()],
   History: ['History', 'What was done on time, late or missed. It goes back 30 days at most.', () => loadHistory()],
   Timers: ['Timers', 'They count down on the Portal and ring there.', () => timerAct()],
   Shop: ['Your shops', 'Each shop has its own aisles, in the order you walk them.', () => aisleAct()],
@@ -48,6 +49,7 @@ const TIPS = {
   More: ['Everything else lives here, including all settings.', 'Choose what the menu shows under Menu.'],
   Chores: ['Pick two or more people to make them take turns.', 'Start rings when it is time to begin. Done by rings only if it is not ticked off.', 'Chore alarms also need to be on under More, Alarms.'],
   Routines: ['Morning, afternoon and evening each reset every day.', 'Fixed time gives an item its own start and end, and rings at the start.', 'Routines only show on the Portal if their tab is on, under More, Portal tabs.'],
+  AlarmLog: ['Did not ring means the time came and nothing sounded. The Portal may have been off, or the calendar not running.', 'Not needed means it was ticked off, moved, deleted or switched off before its time.', 'Test alarms and timers are not listed.'],
   History: ['Late means ticked off after its Done by time. Set those under Chores, and under Alarms for routines.', 'Times are when someone tapped it, here or on the Portal, not when the job was really done.', 'Something with no Done by time is never late, only done or missed.'],
   Meals: ['Type a dish and press Enter.', 'Use the exact name of a recipe to link it.'],
   Alarms: ['If nothing rings, check that the calendar is ticked under Calendars.', 'All-day events never ring.', 'Test alarm rings the Portal at its real volume.'],
@@ -154,7 +156,7 @@ function enter() {
   closeSheet(); window.scrollTo(0, 0);
   if (p !== 'Event' && evEditing) editEvent(null);
   if (menu.includes(p)) tab = p;
-  else if (['More', 'Alarms', 'People', 'Calendars', 'Screen', 'Tabs', 'Lock', 'Backup', 'Portals', 'AI', 'Version', 'Menu', 'Help'].includes(p)) tab = 'More';
+  else if (['More', 'Alarms', 'AlarmLog', 'People', 'Calendars', 'Screen', 'Tabs', 'Lock', 'Backup', 'Portals', 'AI', 'Version', 'Menu', 'Help'].includes(p)) tab = 'More';
   document.querySelectorAll('[data-page]').forEach(c => { c.hidden = c.dataset.page !== p; });
   draw();
   if (PAGES[p]?.[2]) PAGES[p][2]();
@@ -353,6 +355,26 @@ function renderHistory() {
       <span style="font-size:20px">${esc(t.icon)}</span><div class="grow cal-name">${esc(t.title)}</div><span class="went ${look}">${esc(what)}${more ? `<small>${esc(more)}</small>` : ''}</span></div>`; }).join('') : '';
   }).join(''))}</div>`;
 }
+// ----- what rang -----
+let rings = null, ringDay = Quick.iso(new Date());
+async function loadAlarmLog() {
+  try { rings = await call('/api/alarmlog'); renderAlarmLog(); }
+  catch (e) { el('alarmLogBox').innerHTML = `<div class="card empty">${esc(e.message)}</div>`; }
+}
+const moveRings = by => { ringDay = Quick.iso(Quick.plus(noon(ringDay), by)); renderAlarmLog(); };
+function renderAlarmLog() {
+  const today = Quick.iso(new Date()), last = Quick.iso(Quick.plus(new Date(), 1)), on = e => Quick.iso(new Date(e.at));
+  const first = rings.entries.length && on(rings.entries[0]) < today ? on(rings.entries[0]) : today;
+  if (ringDay > last || ringDay < first) ringDay = today;
+  const shown = rings.entries.filter(e => on(e) === ringDay), n = (...s) => shown.filter(e => s.includes(e.state)).length;
+  const end = {stop: e => 'Stopped ' + time(e.ended), snooze: e => 'Snoozed ' + time(e.ended), limit: e => 'Ended by itself ' + time(e.ended), cut: () => 'Cut off, the app was closed'};
+  const what = e => ({WAITING: ['', 'Waiting', ''], RINGING: ['late', 'Ringing now', ''], OFF: ['', 'Not needed', 'Since ' + time(e.off)],
+    SILENT: ['bad', 'Did not ring', ''], RANG: ['good', 'Rang ' + time(e.rang), (end[e.how] || (() => ''))(e)]}[e.state]);
+  el('alarmLogBox').innerHTML = (rings.enabled ? '' : '<div class="card tip">Alarms are off, so nothing will ring. Turn them on under More, Alarms.</div>') + dayNav(ringDay, first, last, 'moveRings') +
+    `<div class="card"><div class="note">${n('RANG', 'RINGING')} rang, ${n('WAITING')} still to ring, ${n('SILENT')} did not ring, ${n('OFF')} not needed</div>${shown.map(e => { const [look, a, b] = what(e); return `<div class="cal-row">
+      <b style="flex:none;min-width:52px">${esc(time(e.at))}</b><div class="grow"><div class="cal-name">${esc(e.title)}</div><div class="cal-url">${{CALENDAR: 'Calendar', CHORE: 'Chore', ROUTINE: 'Routine'}[e.kind] || ''}${e.snoozed ? ', after a snooze' : ''}</div></div>
+      <span class="went ${look}">${esc(a)}${b ? `<small>${esc(b)}</small>` : ''}</span></div>`; }).join('') || '<div class="empty">No alarms this day</div>'}</div>`;
+}
 const openEvent = i => { const e = onScreen[i]; go('Event', () => editEvent(e)); };
 /** The full form, filled in with what was typed, or empty for the day on screen. */
 const newEvent = (q = {title: '', date: day, allDay: false}) => go('Event', () => {
@@ -441,7 +463,7 @@ function more() {
   const plan = [['Meals', 'This week, and your recipes'], ['Routines', 'Morning, afternoon and evening habits'], ['Chores', 'Jobs, days and alarm times'], ['Rewards', 'What stars can buy'], ['Birthdays', 'With ages and a countdown'], ['Timers', 'Homework, cooking, screen time'], ['History', 'What was late or missed']].filter(([n]) => !menu.includes(n));
   return ['More', '', '<div class="cols">' + (hidden.length ? group('Not in your menu', hidden.map(n => [n, ''])) : '') +
     (plan.length ? group('Plan', plan) : '') +
-    group('Settings', [['Alarms', el('alarmToggle').checked ? 'On' : 'Off'], ['People', 'Names, colours and PINs'], ['Calendars', cals ? `${cals} calendar${cals === 1 ? '' : 's'}, and two-way sync` : 'Add your first calendar'], ['Screen', 'Theme, size, weather, idle screen'], ['Tabs', 'What the Portal shows'], ['Lock', 'Paired phones and kid lock'], ['Backup', 'Google Drive, or a file'], ['Portals', 'Sync, or move to a new one'], ['AI', ready ? 'On' : 'Off. The mic needs this']]) +
+    group('Settings', [['Alarms', el('alarmToggle').checked ? 'On' : 'Off'], ['AlarmLog', 'What rang, and what is next'], ['People', 'Names, colours and PINs'], ['Calendars', cals ? `${cals} calendar${cals === 1 ? '' : 's'}, and two-way sync` : 'Add your first calendar'], ['Screen', 'Theme, size, weather, idle screen'], ['Tabs', 'What the Portal shows'], ['Lock', 'Paired phones and kid lock'], ['Backup', 'Google Drive, or a file'], ['Portals', 'Sync, or move to a new one'], ['AI', ready ? 'On' : 'Off. The mic needs this']]) +
     group('About', [['Version', !version ? 'What this Portal runs' : version.compared < 0 ? `${version.version}, and ${version.latest} is out` : version.version]]) +
     group('This device', [['Menu', menu.join(', ')], ['Help', 'How everything works, with examples']]) + '</div>'];
 }
