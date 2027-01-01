@@ -63,6 +63,14 @@
   .msgline { min-height: 22px; font-size: 14px; margin-top: 10px; }
   .msgline.ok { color: #2e9e4f; } .msgline.err { color: #d63b2f; }
 
+  .alarmrow { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 15px; color: #333a45; }
+  .alarmrow input { width: 20px; height: 20px; flex: none; margin: 0; }
+  .alarmnote { font-size: 13px; color: #737983; margin: 0 0 10px 30px; }
+  .alarmtimes { display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px 8px; align-items: center; margin: 0 0 10px 30px; font-size: 13px; color: #737983; }
+  .alarmtimes input, .choretimes input { width: 100%; min-width: 0; margin: 0; padding: 6px; font-size: 14px; }
+  .choretimes { display: flex; gap: 10px; margin-top: 6px; font-size: 12px; color: #737983; }
+  .choretimes label { flex: 1; min-width: 0; max-width: 130px; margin: 0; font-size: 12px; }
+
   /* ----- setup wizard ----- */
   #wizard {
     display: none; position: fixed; inset: 0; z-index: 50;
@@ -383,6 +391,55 @@
     </div>
     <div id="syncHubBox" style="display:none;font-size:13px;color:#737983;margin-top:8px;"></div>
     <div id="syncMsg" class="msgline"></div>
+  </div>
+
+  <div class="card" data-tab="settings">
+    <strong>Event alarm</strong>
+    <label style="display:flex;align-items:center;gap:10px;margin-top:10px;font-size:15px;color:#333a45;">
+      <input type="checkbox" id="alarmToggle" onchange="postAlarm({enabled: this.checked})" style="width:22px;height:22px;flex:none;">
+      Sound an alarm when something is due
+    </label>
+    <div style="color:#8b949e;font-size:13px;margin-top:8px;">Rings when a calendar event starts, until someone taps Stop on the Portal or here. All-day events stay quiet. Applies to this Portal only.</div>
+    <div id="alarmOpts" style="display:none;font-size:15px;color:#333a45;margin-top:14px;">
+      <label style="display:flex;align-items:center;gap:10px;">Stop by itself after
+        <select id="alarmMax" onchange="setAlarm({maxMinutes: +this.value})" style="margin:0;width:auto;">
+          <option value="1">1 minute</option><option value="5">5 minutes</option>
+          <option value="10">10 minutes</option><option value="30">30 minutes</option>
+          <option value="0">Never</option>
+        </select>
+      </label>
+      <div style="font-weight:600;margin:16px 0 8px;">Calendars</div>
+      <div id="alarmCals"></div>
+      <div style="margin:12px 0 6px;">Ring for events</div>
+      <div id="alarmLeads" style="display:flex;flex-wrap:wrap;gap:4px 16px;"></div>
+      <div style="margin:12px 0 10px;"><label style="display:inline;font-size:15px;color:#333a45;">Snooze for
+        <select id="alarmSnooze" onchange="setAlarm({snoozeMinutes: +this.value})" style="margin:0 0 0 6px;width:auto;">
+          <option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option>
+        </select></label></div>
+      <div style="font-weight:600;margin:16px 0 8px;">Chores and routines</div>
+      <div class="alarmnote" style="margin-left:0;">Ring when it's time to start, when it should be done, or both: fill in the times you want and clear the rest. Anything already ticked off stays quiet.</div>
+      <label class="alarmrow"><input type="checkbox" id="alarmChores" onchange="setAlarm({chores: this.checked})"> Chores</label>
+      <div id="alarmChoresNote" class="alarmnote"></div>
+      <label class="alarmrow"><input type="checkbox" id="alarmRoutines" onchange="setAlarm({routines: this.checked})"> Routines</label>
+      <div id="alarmTimes" class="alarmtimes"></div>
+      <div id="alarmRoutinesNote" class="alarmnote"></div>
+      <div id="alarmWho">
+        <div style="font-weight:600;margin:16px 0 8px;">Whose chores and routines</div>
+        <div id="alarmMembers"></div>
+        <div class="alarmnote" style="margin-left:0;">Those assigned to anyone always ring.</div>
+      </div>
+    </div>
+    <div id="alarmNext" style="font-size:14px;color:#4d535e;margin:8px 0;"></div>
+    <div id="alarmPerm" style="display:none;font-size:13px;color:#4d535e;margin:8px 0;">
+      <strong>One more step:</strong> so the Stop button can appear while another app or the screensaver is showing, let PortalHub display over other apps.
+      <button class="ghost" style="width:100%;margin-top:8px;" onclick="postAlarm({action:'permission'})">Open that setting on the Portal</button>
+    </div>
+    <div class="row2">
+      <button class="ghost" onclick="postAlarm({action:'test'})">Test alarm</button>
+      <button class="ghost" id="alarmSnoozeNow" onclick="postAlarm({action:'snooze'})">Snooze</button>
+      <button class="ghost" onclick="postAlarm({action:'stop'})">Stop</button>
+    </div>
+    <div id="alarmMsg" class="msgline"></div>
   </div>
 
   <div class="card" data-tab="settings">
@@ -898,6 +955,74 @@ async function toggleEffects(){
   } catch(e){ t.checked = !t.checked; msg(e.message, false); }
 }
 
+// Browsers save a time after each typed digit; redrawing the field then would cut the typing short.
+function typingTime(boxId){
+  const a = document.activeElement;
+  return !!a && a.type === 'time' && document.getElementById(boxId).contains(a);
+}
+
+function applyAlarm(st){
+  document.getElementById('alarmToggle').checked = st.enabled;
+  document.getElementById('alarmPerm').style.display = st.enabled && st.needsPermission ? 'block' : 'none';
+  document.getElementById('alarmOpts').style.display = st.enabled ? 'block' : 'none';
+  document.getElementById('alarmSnoozeNow').style.display = st.enabled ? '' : 'none';
+  const s = st.settings, el = id => document.getElementById(id);
+  el('alarmMax').value = String(s.maxMinutes);
+  const boxes = (list, key) => list.map(x =>
+    `<label class="alarmrow"><input type="checkbox" data-${key}="${esc(x.id)}" ${x.on ? 'checked' : ''}
+      onchange="setAlarmOff('${key}')"> ${esc(x.name)}</label>`).join('');
+  el('alarmSnooze').value = String(s.snoozeMinutes);
+  el('alarmLeads').innerHTML = [[0,'At the start'],[5,'5 min before'],[10,'10 min before'],[15,'15 min before'],[30,'30 min before'],[60,'1 hour before'],[1440,'1 day before']].map(([v, t]) =>
+    `<label class="alarmrow"><input type="checkbox" data-lead="${v}" ${s.leads.includes(v) ? 'checked' : ''}
+      onchange="setAlarm({leads: [...document.querySelectorAll('[data-lead]:checked')].map(x => +x.dataset.lead)})"> ${t}</label>`).join('');
+  el('alarmCals').innerHTML = boxes(s.calendars, 'cal') || '<div class="alarmnote" style="margin-left:0;">No calendars yet.</div>';
+  el('alarmMembers').innerHTML = boxes(s.members, 'who');
+  el('alarmChores').checked = s.chores;
+  el('alarmRoutines').checked = s.routines;
+  el('alarmChoresNote').textContent = s.choresTab ? 'Set the times under each chore in the Chores tab.' : 'The Chores tab is off, so these stay quiet.';
+  el('alarmRoutinesNote').textContent = s.routinesTab ? '' : 'The Routines tab is off, so these stay quiet.';
+  el('alarmTimes').style.display = s.routines ? 'grid' : 'none';
+  if (!typingTime('alarmTimes')) el('alarmTimes').innerHTML = '<span></span><span>Start</span><span>Done by</span>' +
+    ['morning', 'afternoon', 'evening'].map(p => `<span>${p[0].toUpperCase() + p.slice(1)}</span>` +
+      ['Start', 'End'].map(e => `<input type="time" value="${esc(s[p + e])}" aria-label="${p} ${e === 'Start' ? 'start' : 'done by'}"
+        onchange="setAlarm({'${p + e}': this.value})">`).join('')).join('');
+  el('alarmWho').style.display = (s.chores || s.routines) && s.members.length ? 'block' : 'none';
+  document.getElementById('alarmNext').textContent = !st.enabled ? '' :
+    st.nextAt ? 'Next: ' + st.nextTitle + ' — ' + new Date(st.nextAt).toLocaleString([],
+      {weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}) :
+    'Nothing coming up.';
+}
+
+async function loadAlarm(){
+  try { applyAlarm(await (await fetch('/api/eventalarm')).json()); }
+  catch(e){ /* page still usable without it */ }
+}
+
+function setAlarm(settings){
+  // Arming happens just after the reply, so read "Next" again a moment later.
+  postAlarm({settings}).then(() => setTimeout(loadAlarm, 500));
+}
+
+function setAlarmOff(key){
+  const off = [...document.querySelectorAll(`[data-${key}]`)].filter(b => !b.checked).map(b => b.dataset[key]);
+  setAlarm(key === 'cal' ? {offCalendars: off} : {offMembers: off});
+}
+
+async function postAlarm(body){
+  try {
+    const r = await fetch('/api/eventalarm', {method:'POST', body: JSON.stringify(body)});
+    const st = await r.json();
+    if (!r.ok) throw new Error(st.error || 'failed');
+    applyAlarm(st);
+    show('alarmMsg', body.action === 'test' ? 'Alarm sounding on the Portal' :
+      body.action === 'stop' ? 'Alarm stopped' : body.action === 'snooze' ? 'Alarm snoozed' :
+      body.action === 'permission' ? 'Now switch it on, on the Portal' :
+      body.settings ? 'Saved' : st.enabled ? 'Event alarm on' : 'Event alarm off', true);
+    if (body.enabled) setTimeout(loadAlarm, 3000); // the first sync fills in "Next"
+    if (body.action === 'snooze') setTimeout(loadAlarm, 500); // as in setAlarm
+  } catch(e){ show('alarmMsg', e.message, false); loadAlarm(); }
+}
+
 function applySync(st){
   document.querySelectorAll('input[name=syncRole]').forEach(r => r.checked = (r.value === st.role));
   const hub = document.getElementById('syncHub');
@@ -935,6 +1060,9 @@ async function saveSync(){
     msg('Sync settings saved', true);
   } catch(e){ msg(e.message, false); loadSync(); }
 }
+
+// Coming back to this page picks up a permission just granted on the Portal.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) loadAlarm(); });
 
 // While following a hub, refresh discovery/connection status periodically.
 setInterval(() => {
@@ -1338,7 +1466,7 @@ function renderChores(){
 
   // Chore list
   const dayNames = ['','Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-  document.getElementById('choreBox').innerHTML = (st.chores || []).map(c => {
+  if (!typingTime('choreBox')) document.getElementById('choreBox').innerHTML = (st.chores || []).map(c => {
     const days = c.oneTime ? ('One time · ' + (c.date || ''))
       : (c.days || []).length === 7 ? 'Every day'
       : (c.days || []).map(d => dayNames[d]).join(' ');
@@ -1347,6 +1475,11 @@ function renderChores(){
       <div class="grow">
         <div class="cal-name">${esc(c.title)}</div>
         <div class="cal-url">${esc(memberName(c.memberId))} · ${esc(days)}</div>
+        <div class="choretimes" title="Alarm times. Turn on chore alarms in Settings.">
+          ${[['Start', 'Start'], ['End', 'Done by']].map(([edge, label]) => `<label>${label}
+            <input type="time" value="${esc(c['alarm' + edge] || '')}"
+              onchange="choreAct({action:'setAlarm',choreId:'${esc(c.id)}',edge:'${edge}',time:this.value})"></label>`).join('')}
+        </div>
       </div>
       <button class="del" onclick="choreAct({action:'deleteChore',choreId:'${esc(c.id)}'})">✕</button>
     </div>`;
@@ -2235,7 +2368,7 @@ function showWizard(){
 async function exitWizard(){
   try { await fetch('/api/setup', {method:'POST', body:'{}'}); } catch(e){}
   document.getElementById('wizard').style.display = 'none';
-  load(); loadSaver(); loadEffects(); loadFeatures(); loadSync(); loadWriters(); loadScale(); loadWx(); loadPin();
+  load(); loadSaver(); loadEffects(); loadAlarm(); loadFeatures(); loadSync(); loadWriters(); loadScale(); loadWx(); loadPin();
 }
 
 async function maybeStartWizard(){
@@ -2409,6 +2542,7 @@ async function importConfig(){
 
 loadSaver();
 loadEffects();
+loadAlarm();
 loadFeatures();
 loadSync();
 loadWriters();

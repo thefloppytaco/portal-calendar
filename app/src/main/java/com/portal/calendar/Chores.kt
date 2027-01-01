@@ -188,6 +188,17 @@ object Chores {
                     prune(done)
                 }
             }
+            "setAlarm" -> { // "HH:mm" to ring at then unless it's already done, "" for none
+                val id = action.getString("choreId")
+                val key = if (action.getString("edge") == "Start") "alarmStart" else "alarmEnd"
+                val time = EventAlarmPlan.checkTime(action.getString("time"))
+                Data.mutate(ctx, FILE) { arr ->
+                    for (i in 0 until arr.length()) {
+                        val c = arr.getJSONObject(i)
+                        if (c.optString("id") == id) c.put(key, time)
+                    }
+                }
+            }
             "setGoal" -> {
                 val mid = action.getString("memberId")
                 val goal = action.getInt("goal").coerceIn(1, 99)

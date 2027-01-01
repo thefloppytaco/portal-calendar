@@ -53,7 +53,8 @@ object FamilySync {
     private val LOCAL_PREFS = setOf(
         "sync_role", "sync_hub_manual", "sync_mirror_all", "sync_full_hash",
         "idle_mode", "idle_yield_min", "idle_takeover", "ui_scale", "orientation",
-        "orientation_swap")
+        "orientation_swap", "event_alarm", "event_alarm_last",
+        "event_alarm_settings", "event_alarm_snoozed")
 
     private val pushExec = Executors.newSingleThreadExecutor()
     private val pullExec = Executors.newSingleThreadExecutor()
@@ -230,12 +231,15 @@ object FamilySync {
         val saved = LOCAL_PREFS.mapNotNull { k -> p.all[k]?.let { k to it } }
         ConfigBundle.import(ctx, code) // clears + replaces all prefs and shared files
         val e = p.edit()
+        // Never set here: back to unset, not the hub's value.
+        for (k in LOCAL_PREFS) if (saved.none { it.first == k }) e.remove(k)
         for ((k, v) in saved) when (v) {
             is Boolean -> e.putBoolean(k, v)
             is Int -> e.putInt(k, v)
             is Long -> e.putLong(k, v)
             is Float -> e.putFloat(k, v)
             is String -> e.putString(k, v)
+            is Set<*> -> e.putStringSet(k, v.filterIsInstance<String>().toSet())
         }
         e.commit()
     }
