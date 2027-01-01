@@ -44,6 +44,12 @@ class EventAlarmService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
+        if (intent?.getBooleanExtra(EXTRA_STOP, false) == true) {
+            silence()
+            startForeground(NOTIFICATION_ID, notification())
+            stopSelf(startId) // stays up if another alarm is already on its way in
+            return START_NOT_STICKY
+        }
         val at = intent?.getLongExtra(EventAlarm.EXTRA_AT, 0) ?: 0
         val new = intent?.getStringArrayExtra(EventAlarm.EXTRA_DUE).orEmpty().map(EventAlarmPlan.Due::decode)
         val redelivered = flags and START_FLAG_REDELIVERY != 0 // killed mid-ring: carry on
@@ -79,6 +85,11 @@ class EventAlarmService : Service() {
     }
 
     override fun onDestroy() {
+        silence()
+        super.onDestroy()
+    }
+
+    private fun silence() {
         handler.removeCallbacksAndMessages(null)
         track?.run { runCatching { stop() }; release() }
         track = null
@@ -87,7 +98,6 @@ class EventAlarmService : Service() {
         ringing = false
         due = emptyList()
         listener?.invoke()
-        super.onDestroy()
     }
 
     /** Only what a foreground service requires: the Portal has no banners to show it in. */
@@ -134,6 +144,7 @@ class EventAlarmService : Service() {
         private const val CHANNEL = "event_alarm"
         private const val NOTIFICATION_ID = 2
         private const val EXTRA_TEST = "test"
+        private const val EXTRA_STOP = "stop"
 
         @Volatile var ringing = false
             private set
@@ -150,8 +161,9 @@ class EventAlarmService : Service() {
                     arrayOf(EventAlarmPlan.Due(EventAlarmPlan.Kind.TEST, "Test alarm", 0).encoded)))
         }
 
+        /** Queued behind any start: stopService right after one makes Android crash the app. */
         fun stop(ctx: Context) {
-            ctx.stopService(Intent(ctx, EventAlarmService::class.java))
+            ctx.startForegroundService(Intent(ctx, EventAlarmService::class.java).putExtra(EXTRA_STOP, true))
         }
     }
 }
