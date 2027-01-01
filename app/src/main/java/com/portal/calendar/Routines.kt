@@ -168,7 +168,7 @@ object Routines {
             item.put("start", start).put("end", end)
         }
         return if (action.optBoolean("oneTime", false))
-            item.put("oneTime", true).put("date", action.optString("date").ifEmpty { dayFmt().format(Date()) })
+            item.put("oneTime", true).put("date", action.optString("date").ifEmpty { dayFmt().format(Date()) }.also { Data.checkDate(it) })
         else item.put("days", action.optJSONArray("days") ?: JSONArray(listOf(1, 2, 3, 4, 5, 6, 7)))
     }
 

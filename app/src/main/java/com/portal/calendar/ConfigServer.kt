@@ -29,6 +29,9 @@ class ConfigServer(
     } catch (e: java.net.UnknownHostException) {
         newFixedLengthResponse(Response.Status.SERVICE_UNAVAILABLE, "application/json",
             "{\"error\":\"The Portal can't reach the internet\"}")
+    } catch (e: org.json.JSONException) {
+        newFixedLengthResponse(Response.Status.BAD_REQUEST, "application/json",
+            "{\"error\":${jsonStr("something is missing or wrong in that request: ${e.message}")}}")
     } catch (e: Exception) {
         newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "application/json",
             "{\"error\":${jsonStr(e.message ?: e.javaClass.simpleName)}}")
