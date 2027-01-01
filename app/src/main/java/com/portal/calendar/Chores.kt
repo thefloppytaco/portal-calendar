@@ -199,7 +199,8 @@ object Chores {
                         }
                     }
                     if (!removed) done.put(JSONObject()
-                        .put("choreId", id).put("date", today).put("memberId", memberId))
+                        .put("choreId", id).put("date", today).put("memberId", memberId)
+                        .put("at", System.currentTimeMillis()))
                     prune(ctx, done)
                 }
             }
@@ -257,6 +258,10 @@ object Chores {
         for (i in 0 until days.length()) if (days.optInt(i) == dayOfWeek) return true
         return false
     }
+
+    /** What was ticked off on [date], and when: 0 if that was before times were kept. */
+    fun ticks(ctx: Context, date: String): Map<String, Long> = Data.readArray(ctx, DONE).objects()
+        .filter { it.optString("date") == date }.associate { it.optString("choreId") to it.optLong("at") }
 
     /** Who earned each logged star, for the [Rewards] balance. */
     fun starLog(ctx: Context): List<String> = Data.readArray(ctx, DONE).objects().map { it.optString("memberId") }

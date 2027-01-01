@@ -148,6 +148,8 @@ class ConfigServer(
             onConfigChanged() // puts it on the calendar
             json(out)
         }
+        s.uri == "/api/history" && s.method == Method.GET ->
+            json(TaskHistory.json(ctx))
         s.uri == "/api/aisles" && s.method == Method.GET ->
             json(Aisles.json(ctx))
         s.uri == "/api/aisles" && s.method == Method.POST ->

@@ -9,6 +9,7 @@ const ICON = {
   Meals: 'M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21V3c-3 2-3 8 0 10', Routines: 'M4 12a8 8 0 1 0 8-8M12 8v4l3 2M4 4v4h4',
   Chores: 'M9 4h6v3H9zM9 5H5v16h14V5h-4M8 14l3 3 5-6', Rewards: 'M4 11h16v10H4zM3 7h18v4H3zM12 7v14M12 7C9 7 7 6 7 4.5S10 2.5 12 7c2-4.5 5-4 5-2.5S15 7 12 7',
   Birthdays: 'M4 21h16M5 21v-9h14v9M5 16c2 2 3 2 4.7 0 1.6 2 3 2 4.6 0 1.7 2 2.7 2 4.7 0M12 12V8M12 5V3',
+  History: 'M4 20V10M10 20V4M16 20v-7M21 20H3',
   Timers: 'M12 9v4l3 2M9 2h6M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16z', More: 'M4 12h2M11 12h2M18 12h2',
   mic: 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3', plus: 'M12 5v14M5 12h14', tick: 'M5 12l5 5 9-10', sync: 'M20 11a8 8 0 0 0-14-4.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4.5l2-2.5M20 20v-5h-5', on: 'M9 6l6 6-6 6', back: 'M15 6l-6 6 6 6'};
 
@@ -20,6 +21,7 @@ const PAGES = {
   Chores: ['Chores', 'Jobs that earn stars. Set times if you want the Portal to ring.', () => loadChores()],
   Rewards: ['Rewards', 'What stars can buy. Children ask on the Portal, and you say yes or no.', () => rewardAct()],
   Birthdays: ['Birthdays', 'Shown every year, with a countdown for the last 30 days.', () => birthdayAct()],
+  History: ['History', 'What was done on time, late or missed. It goes back 30 days at most.', () => loadHistory()],
   Timers: ['Timers', 'They count down on the Portal and ring there.', () => timerAct()],
   Shop: ['Your shops', 'Each shop has its own aisles, in the order you walk them.', () => aisleAct()],
   Alarms: ['Alarms', 'The Portal rings until someone taps Stop or Snooze.', () => loadAlarm()],
@@ -36,7 +38,7 @@ const PAGES = {
   Help: ['Help', 'Tap ? on any screen for help with just that screen.'],
 };
 const MAIN = {Today: today, Calendar: calendar, Shopping: shopping, Kids: kids, More: more};
-const CHOICES = ['Today', 'Calendar', 'Shopping', 'Kids', 'Meals', 'Chores', 'Routines', 'Rewards', 'Birthdays', 'Timers'];
+const CHOICES = ['Today', 'Calendar', 'Shopping', 'Kids', 'Meals', 'Chores', 'Routines', 'Rewards', 'Birthdays', 'Timers', 'History'];
 
 const TIPS = {
   Today: ['Tap a circle when a job is done. Undo appears for a few seconds.', 'Tap + to type something, or the mic to say it.', 'When a child asks for a reward, answer Yes or No here.'],
@@ -46,6 +48,7 @@ const TIPS = {
   More: ['Everything else lives here, including all settings.', 'Choose what the menu shows under Menu.'],
   Chores: ['Pick two or more people to make them take turns.', 'Start rings when it is time to begin. Done by rings only if it is not ticked off.', 'Chore alarms also need to be on under More, Alarms.'],
   Routines: ['Morning, afternoon and evening each reset every day.', 'Fixed time gives an item its own start and end, and rings at the start.', 'Routines only show on the Portal if their tab is on, under More, Portal tabs.'],
+  History: ['Late means ticked off after its Done by time. Set those under Chores, and under Alarms for routines.', 'Times are when someone tapped it, here or on the Portal, not when the job was really done.', 'Something with no Done by time is never late, only done or missed.'],
   Meals: ['Type a dish and press Enter.', 'Use the exact name of a recipe to link it.'],
   Alarms: ['If nothing rings, check that the calendar is ticked under Calendars.', 'All-day events never ring.', 'Test alarm rings the Portal at its real volume.'],
 };
@@ -320,6 +323,36 @@ function otherPeriod(by) {
 // The Portal keeps five weeks back and about six months ahead.
 const canMove = by => { const x = otherPeriod(by), now = new Date(); return x > Quick.plus(now, -36) && x < Quick.plus(now, 180); };
 const moveCal = by => showDates(() => { day = Quick.iso(otherPeriod(by)); });
+/** Arrows either side of a day, within [first] to [last]. [move] is the name of what the arrows call. */
+const dayNav = (iso, first, last, move) => `<div class="period"><button class="ghost round" aria-label="Day before" ${iso > first ? '' : 'disabled'} onclick="${move}(-1)">${svg(ICON.back)}</button>
+  <b>${esc(iso === Quick.iso(new Date()) ? 'Today' : dayName(noon(iso)))}</b><button class="ghost round" aria-label="Day after" ${iso < last ? '' : 'disabled'} onclick="${move}(1)">${svg(ICON.on)}</button></div>`;
+
+// ----- what was late or missed -----
+let past = null, pastDay = Quick.iso(new Date());
+async function loadHistory() {
+  try { past = await call('/api/history'); renderHistory(); }
+  catch (e) { el('historyBox').innerHTML = `<div class="card empty">${esc(e.message)}</div>`; }
+}
+const movePast = by => { pastDay = Quick.iso(Quick.plus(noon(pastDay), by)); renderHistory(); };
+const howItWent = t => {
+  const by = t.by ? `By ${clock(t.by)}` : '', done = t.at ? 'Done ' + time(t.at) : 'Done', m = t.lateMinutes;
+  return {DONE: ['good', done, by], LATE: ['late', done, `${m >= 60 ? Math.floor(m / 60) + ' h ' + m % 60 : m} min late`], MISSED: ['bad', 'Missed', by],
+    OVERDUE: ['bad', 'Not done yet', by], TODO: ['', 'To do', by]}[t.state];
+};
+function renderHistory() {
+  const today = Quick.iso(new Date()), from = Quick.iso(Quick.plus(new Date(), -6)), first = past.days[0].date;
+  if (pastDay > today || pastDay < first) pastDay = today;
+  const shown = past.days.find(d => d.date === pastDay), week = past.days.filter(d => d.date >= from).flatMap(d => d.tasks), known = past.members.map(m => m.id);
+  const total = id => {
+    const n = s => week.filter(t => (id ? t.memberId === id : !known.includes(t.memberId)) && t.state === s).length;
+    return `<div class="note" style="margin-top:10px">Last 7 days: ${n('DONE') + n('LATE')} done, ${n('LATE')} of them late, ${n('MISSED')} missed</div>`;
+  };
+  el('historyBox').innerHTML = dayNav(pastDay, first, today, 'movePast') + `<div class="cols">${kidCards(past.members, shown ? shown.tasks : [], m => ['', total(m.id)], mine => ['chore', 'routine'].map(kind => {
+    const part = mine.filter(t => t.kind === kind).sort((a, b) => (a.by || '99').localeCompare(b.by || '99'));
+    return part.length ? `<h3 class="part">${kind === 'chore' ? '⭐ Chores' : '🔁 Routines'}</h3>` + part.map(t => { const [look, what, more] = howItWent(t); return `<div class="cal-row">
+      <span style="font-size:20px">${esc(t.icon)}</span><div class="grow cal-name">${esc(t.title)}</div><span class="went ${look}">${esc(what)}${more ? `<small>${esc(more)}</small>` : ''}</span></div>`; }).join('') : '';
+  }).join(''))}</div>`;
+}
 const openEvent = i => { const e = onScreen[i]; go('Event', () => editEvent(e)); };
 /** The full form, filled in with what was typed, or empty for the day on screen. */
 const newEvent = (q = {title: '', date: day, allDay: false}) => go('Event', () => {
@@ -405,7 +438,7 @@ function more() {
   const ready = aiState.enabled && aiState.hasKey, cals = feeds.length;
   const group = (name, rows) => `<div class="card" style="padding-bottom:4px"><h2>${name}</h2>${rows.map(([id, note]) => menuRow(id, MAIN[id] ? id : PAGES[id][0], note)).join('')}</div>`;
   const hidden = ['Calendar', 'Shopping', 'Kids', 'Today'].filter(n => !menu.includes(n));
-  const plan = [['Meals', 'This week, and your recipes'], ['Routines', 'Morning, afternoon and evening habits'], ['Chores', 'Jobs, days and alarm times'], ['Rewards', 'What stars can buy'], ['Birthdays', 'With ages and a countdown'], ['Timers', 'Homework, cooking, screen time']].filter(([n]) => !menu.includes(n));
+  const plan = [['Meals', 'This week, and your recipes'], ['Routines', 'Morning, afternoon and evening habits'], ['Chores', 'Jobs, days and alarm times'], ['Rewards', 'What stars can buy'], ['Birthdays', 'With ages and a countdown'], ['Timers', 'Homework, cooking, screen time'], ['History', 'What was late or missed']].filter(([n]) => !menu.includes(n));
   return ['More', '', '<div class="cols">' + (hidden.length ? group('Not in your menu', hidden.map(n => [n, ''])) : '') +
     (plan.length ? group('Plan', plan) : '') +
     group('Settings', [['Alarms', el('alarmToggle').checked ? 'On' : 'Off'], ['People', 'Names, colours and PINs'], ['Calendars', cals ? `${cals} calendar${cals === 1 ? '' : 's'}, and two-way sync` : 'Add your first calendar'], ['Screen', 'Theme, size, weather, idle screen'], ['Tabs', 'What the Portal shows'], ['Lock', 'Paired phones and kid lock'], ['Backup', 'Google Drive, or a file'], ['Portals', 'Sync, or move to a new one'], ['AI', ready ? 'On' : 'Off. The mic needs this']]) +

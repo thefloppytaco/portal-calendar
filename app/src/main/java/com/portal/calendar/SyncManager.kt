@@ -70,6 +70,7 @@ class SyncManager(private val ctx: Context, private val store: ConfigStore) {
             all.addAll(Birthdays.events(ctx))
             all.sortBy { it.start }
             main.post {
+                TaskHistory.note(ctx) // starts a new day's record
                 EventAlarm.onSynced(ctx, all)
                 if (store.feeds() == feeds) App.instance.lastEvents = all // the phone page shows these, even with no board open
                 onDone(all, problems)

@@ -19,6 +19,9 @@ input[type=range] { accent-color: var(--accent) !important; }
 #cards label[for] { display: block; }
 #cards .step { font-size: 15px; font-weight: 600; color: var(--ink); margin: 16px 0 4px; }
 .cols .cal-row .cal-url { display: block; word-break: normal; }
+.went { flex: none; font-size: 14px; font-weight: 600; text-align: right; }
+.went small { display: block; font-weight: 400; color: var(--muted); }
+.went.good { color: var(--green); } .went.bad { color: #b3261e; } .went.late { color: #8a5a00; }
 .part { font-size: 14px; font-weight: 600; color: var(--muted); margin: 14px 0 0; }
 .unit { color: var(--muted); flex: none; margin-left: -4px; }
 .msgline:empty { display: none; }
@@ -127,7 +130,7 @@ h2.date { margin: 16px 0 8px; }
   #cards { columns: var(--count) 340px; column-gap: 16px; } /* columns, not a grid: a tall card leaves no hole beside it */
   #cards > * { break-inside: avoid; margin: 0 0 16px; }
   #cards.one > .card { max-width: 640px; }
-  #cards > .cols { column-span: all; }
+  #cards > .cols, #cards > .wide { column-span: all; }
   .cols > .full { grid-column: 1 / -1; }
   .cols > :only-child { max-width: 640px; }
   .cols.today { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; } /* boxes of one size, that fill the row */

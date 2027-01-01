@@ -142,7 +142,8 @@ object Routines {
                             done.remove(i); removed = true
                         }
                     }
-                    if (!removed) done.put(JSONObject().put("itemId", id).put("date", today))
+                    if (!removed) done.put(JSONObject().put("itemId", id).put("date", today)
+                        .put("at", System.currentTimeMillis()))
                     prune(done)
                 }
             }
@@ -179,6 +180,10 @@ object Routines {
         for (i in 0 until days.length()) if (days.optInt(i) == dayOfWeek) return true
         return false
     }
+
+    /** What was ticked off on [date], and when: 0 if that was before times were kept. */
+    fun ticks(ctx: Context, date: String): Map<String, Long> = Data.readArray(ctx, DONE).objects()
+        .filter { it.optString("date") == date }.associate { it.optString("itemId") to it.optLong("at") }
 
     private fun prune(done: JSONArray) {
         val cutoff = Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, -14) }

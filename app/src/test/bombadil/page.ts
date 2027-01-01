@@ -5,7 +5,7 @@ import { actions, extract, registerCustomAction, weighted } from "@antithesishq/
 import { clicks, inputs, navigation, scroll, viewports } from "@antithesishq/bombadil/browser/defaults/actions";
 export { noUncaughtExceptions, noUnhandledPromiseRejections } from "@antithesishq/bombadil/browser/defaults/properties";
 
-const PAGES = ["Today", "Calendar", "Shopping", "Kids", "More", "Event", "Meals", "Chores", "Routines", "Rewards", "Birthdays", "Timers",
+const PAGES = ["Today", "Calendar", "Shopping", "Kids", "More", "Event", "Meals", "Chores", "Routines", "Rewards", "Birthdays", "Timers", "History",
   "Shop", "Alarms", "People", "Calendars", "Screen", "Tabs", "Lock", "Backup", "Portals", "AI", "Version", "Menu", "Help"];
 // Markup that would leave a mark if the page ever ran it, quotes that would end an onclick, and the long or empty.
 const WORDS = ["<img src=x onerror=document.body.dataset.ran=1>", "'),(document.body.dataset.ran=1)//", "\"><b class=ran>x</b>", "O'Brien & \"Co\" \\",

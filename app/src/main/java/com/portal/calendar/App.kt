@@ -112,6 +112,7 @@ class App : Application() {
     fun notifyDataChanged() {
         main.post {
             dataListeners.forEach { it() }
+            TaskHistory.note(this)
             EventAlarm.arm(this) // chores and routines can ring too
             Timers.arm(this)
         }
