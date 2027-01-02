@@ -19,6 +19,8 @@ input[type=range] { accent-color: var(--accent) !important; }
 #cards label[for] { display: block; }
 #cards .step { font-size: 15px; font-weight: 600; color: var(--ink); margin: 16px 0 4px; }
 .cols .cal-row .cal-url { display: block; word-break: normal; }
+.plan .who { display: none; }
+.plan h3 { font-size: 15px; font-weight: 600; margin: 14px 0 0; }
 .part { font-size: 14px; font-weight: 600; color: var(--muted); margin: 14px 0 0; }
 .unit { color: var(--muted); flex: none; margin-left: -4px; }
 .msgline:empty { display: none; }
@@ -131,6 +133,16 @@ h2.date { margin: 16px 0 8px; }
   .cols > .full { grid-column: 1 / -1; }
   .cols > :only-child { max-width: 640px; }
   .cols.today { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; } /* boxes of one size, that fill the row */
+  .today.odd > .last { grid-column: 1 / -1; } /* leaves no hole beside it */
+  .plan .who, .plan section { display: grid; grid-template-columns: 124px repeat(var(--people), minmax(0, 1fr)); gap: 0 20px; }
+  .plan .who { align-items: center; padding: 6px 0 12px; }
+  .plan .who div { display: grid; grid-template-columns: 12px 1fr; gap: 0 10px; align-items: center; font-size: 17px; }
+  .plan .who i { width: 12px; height: 12px; border-radius: 50%; }
+  .plan .who .note { grid-column: 2; }
+  .plan section { border-top: 1px solid var(--line); padding: 4px 0; }
+  .plan h3 { margin: 0; line-height: 52px; }
+  .plan .whose { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* the column says it, but not to a screen reader */
+  .plan .tick { position: relative; }
   .today .two { display: contents; }
   .today .two > * { margin: 0; }
   .today > button, .today .two button { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; }
@@ -149,7 +161,8 @@ h2.date { margin: 16px 0 8px; }
 }
 @media (min-width: 720px) and (max-height: 480px) { #bar { padding-top: 8px; padding-bottom: 8px; gap: 0; } #bar button { height: 56px; } }
 @media (min-width: 1000px) {
-  .cols.today { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .cols.today { grid-template-columns: repeat(var(--boxes), minmax(0, 1fr)); }
+  .today.odd > .last { grid-column: auto; }
   .month { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; align-items: start; }
   .month .day { min-height: 104px; padding: 8px; text-align: left; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; }
   .month .day i { display: none; }
