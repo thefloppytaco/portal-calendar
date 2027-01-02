@@ -78,7 +78,8 @@ object Birthdays {
         val today = LocalDate.now()
         val out = JSONArray()
         all(ctx).sortedBy { it.next(today) }.forEach {
-            out.put(JSONObject().put("id", it.id).put("name", it.name).put("countdown", it.countdown(today)))
+            out.put(JSONObject().put("id", it.id).put("name", it.name).put("countdown", it.countdown(today))
+                .put("title", it.title(it.next(today))).put("date", it.next(today).toString()))
         }
         return out.toString()
     }

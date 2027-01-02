@@ -210,14 +210,27 @@ const forToday = items => {
   const now = new Date(), iso = Quick.iso(now);
   return items.filter(c => c.oneTime ? c.date === iso : (c.days || []).includes(now.getDay() + 1));
 };
-/** Everyone's routines for today side by side, in the order of the day. Nothing at all if the family has none. */
+const ofSection = (items, sec) => items.filter(c => (c.section || 'morning') === sec).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
+/**
+ * Everyone's routines for today: each part of the day once, and on a wide screen a column for each
+ * person. Nothing at all if the family has none.
+ */
 function routinesToday() {
   if (!routineStatus.items.length) return '';
-  const order = Object.keys(SECTION_ICON), mine = forToday(routineStatus.items).sort((a, b) => order.indexOf(a.section) - order.indexOf(b.section) || (a.start || '').localeCompare(b.start || ''));
-  const known = routineStatus.members.map(m => m.id), done = c => routineStatus.doneToday.includes(c.id);
-  const groups = [...routineStatus.members.map(m => [m.name, mine.filter(c => c.memberId === m.id)]), ['Anyone', mine.filter(c => !known.includes(c.memberId))]].filter(([, list]) => list.length);
-  return `<div class="card full"><h2>Routines today</h2>${groups.length ? `<div class="cols" style="margin-bottom:0">${groups.map(([name, list]) => `<div><h3 class="part">${esc(name)}, ${list.filter(done).length} of ${list.length} done</h3>
-    ${list.map(c => tickRow(done(c), c.title, c.section === 'anytime' ? '' : routineTime(c) || SECTION_NAME[c.section], `tick('routines', '${esc(c.id)}')`)).join('')}</div>`).join('')}</div>` : 'No routines today'}</div>`;
+  const known = routineStatus.members.map(m => m.id), mine = forToday(routineStatus.items), done = c => routineStatus.doneToday.includes(c.id);
+  const people = [...routineStatus.members.map(m => [m.name, m.color, mine.filter(c => c.memberId === m.id)]), ['Anyone', '#8b949e', mine.filter(c => !known.includes(c.memberId))]].filter(([, , list]) => list.length);
+  if (!people.length) return '<div class="card full"><h2>Routines today</h2>No routines today</div>';
+  return `<div class="card full"><h2>Routines today</h2><div class="plan" style="--people:${people.length}">
+    <div class="who"><span></span>${people.map(([name, color, list]) => `<div><i style="background:${esc(color)}"></i><b>${esc(name)}</b><span class="note">${list.filter(done).length} of ${list.length} done</span></div>`).join('')}</div>
+    ${Object.keys(SECTION_ICON).filter(sec => ofSection(mine, sec).length).map(sec => `<section><h3>${SECTION_ICON[sec]} ${SECTION_NAME[sec]}</h3>${people.map(([name, , list]) => `<div>${ofSection(list, sec).map(c =>
+      `<button class="plain tick" aria-pressed="${done(c)}" onclick="tick('routines', '${esc(c.id)}')"><span class="box">${svg(ICON.tick, 18)}</span><span class="what">${esc(c.title)}${routineTime(c) ? `<small>${esc(routineTime(c))}</small>` : ''}</span><span class="note whose">${esc(name)}</span></button>`).join('')}</div>`).join('')}</section>`).join('')}</div></div>`;
+}
+/** Whose birthday is next, as one of the boxes. */
+function birthdayBox() {
+  const b = birthdays[0];
+  if (!b) return '';
+  const days = Math.round((noon(b.date) - noon(Quick.iso(new Date()))) / 864e5);
+  return `<button class="plain card last" onclick="go('Birthdays')"><h2>Next birthday</h2><span>🎂 ${esc(b.title)}</span><span class="note">${days < 1 ? 'Today!' : days === 1 ? 'Tomorrow' : `In ${days} days, ${noon(b.date).toLocaleDateString([], {day: 'numeric', month: 'long'})}`}</span></button>`;
 }
 function today() {
   const now = Date.now(), iso = Quick.iso(new Date());
@@ -229,9 +242,10 @@ function today() {
   const who = id => (rewards.members.find(m => m.id === id) || {name: 'Someone'}).name;
   const chores = forToday(choreStatus.chores), dinner = mealState.plan.find(m => m.date === iso && m.slot === 'dinner');
   const list = groceryList(), left = list ? list.items.filter(i => !i.done).length : 0;
-  const soon = birthdays[0];
+  // Boxes of one size that fill their rows: up to five in one row on a computer, more in two.
+  const boxes = 4 + allDay.length + asks.length + (ringing ? 1 : 0) + (timers.length ? 1 : 0) + (birthdays.length ? 1 : 0);
   return ['Today', dayName(new Date()) + (weather.summary ? ', ' + weather.summary : ''), `
-    <div class="cols today">${store.get('tipSeen') ? '' : `<div class="card tip full"><strong>New here?</strong><div style="font-size:15px">Tap + and type “milk” or “dentist Tuesday 3pm”, or tap the mic and say it.</div>
+    <div class="cols today${boxes % 2 ? ' odd' : ''}" style="--boxes:${boxes < 6 ? boxes : Math.ceil(boxes / 2)}">${store.get('tipSeen') ? '' : `<div class="card tip full"><strong>New here?</strong><div style="font-size:15px">Tap + and type “milk” or “dentist Tuesday 3pm”, or tap the mic and say it.</div>
       <button class="link" onclick="go('Help')">Show me how</button><button class="link" style="color:var(--muted)" onclick="store.set('tipSeen', true); draw()">Got it</button></div>`}
     ${next ? `<button class="plain card next" onclick="showDay('${Quick.iso(new Date(next.start))}')"><small>${until}</small><b>${esc(next.title)}</b><small>${time(next.start)} to ${time(next.end)}, ${esc(next.feed)}</small></button>`
       : '<div class="card next"><b>Nothing coming up</b><small>Tap + to add something</small></div>'}
@@ -243,8 +257,8 @@ function today() {
     <div class="card"><h2>Chores today</h2>${chores.map(c => tickRow(choreStatus.doneToday.includes(c.id), c.title, memberName(c.memberId), `tick('chores', '${esc(c.id)}')`)).join('') || 'No chores today'}</div>
     <div class="two"><button class="card" onclick="go('Meals')"><h2>Dinner</h2>${esc(dinner ? dinner.text : 'Not planned')}</button>
       <button class="card" onclick="go('Shopping')"><h2>Shopping</h2>${left ? left + ' to buy' : 'All done'}</button></div>
-    ${routinesToday()}
-    ${soon ? `<button class="plain card" onclick="go('Birthdays')">🎂 ${esc(soon.countdown)}</button>` : ''}</div>`];
+    ${birthdayBox()}
+    ${routinesToday()}</div>`];
 }
 async function stopRinging() {
   try { await call('/api/eventalarm', {action: 'stop'}); } catch (e) { toast(e.message); }
@@ -438,7 +452,8 @@ function kids() {
         <span class="what"><b style="font-size:19px">${esc(m.name)}</b><small>${rewards.rewards.length ? `${rewards.balances[m.id] || 0} stars to spend` : 'This week'}</small></span><span style="text-align:right"><b style="font-size:19px">${stars} / ${goal}</b><span class="note">stars</span></span></div>
         <div class="meter"><div style="background:${esc(m.color)};width:${Math.min(100, stars / goal * 100)}%"></div></div>
         ${mine.map(c => tickRow(choreStatus.doneToday.includes(c.id), `${c.icon || '⭐'} ${c.title}`, '', `tick('chores', '${esc(c.id)}')`)).join('')}
-        ${habits.map(c => tickRow(routineStatus.doneToday.includes(c.id), `${c.icon || '✅'} ${c.title}`, c.section === 'anytime' ? '' : routineTime(c) || c.section, `tick('routines', '${esc(c.id)}')`)).join('')}
+        ${Object.keys(SECTION_ICON).map(sec => { const part = ofSection(habits, sec); return part.length ? `<h3 class="part">${SECTION_ICON[sec]} ${SECTION_NAME[sec]}</h3>` +
+          part.map(c => tickRow(routineStatus.doneToday.includes(c.id), (c.icon && c.icon !== '✅' ? c.icon + ' ' : '') + c.title, routineTime(c), `tick('routines', '${esc(c.id)}')`)).join('') : ''; }).join('')}
         ${mine.length + habits.length ? '' : '<div class="note" style="margin-top:8px">Nothing to do today</div>'}</div>`; }).join('') || '<div class="card empty">Add your family first, under More, People.</div>'}</div>
     <div class="btnrow">${['Chores', 'Routines', 'Rewards'].map(n => `<button class="ghost" style="padding:12px 6px" onclick="go('${n}')">${n}</button>`).join('')}</div>`];
 }
