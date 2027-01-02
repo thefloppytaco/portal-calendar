@@ -157,6 +157,16 @@ class CalDavClientHttpTest {
         assertNeverFollowed()
     }
 
+    @Test fun anEditSaysWhyACalendarCouldNotBeSearched() {
+        for ((path, why) in mapOf("old" to "redirected", "boom" to "500", "locked" to "401")) try {
+            client().editByUid(listOf("$base/$path/cal/", "$base/nothing/cal/"), "uid-1", "New", "Old", null)
+            fail("expected failure for $path")
+        } catch (e: IllegalArgumentException) {
+            assertTrue(e.message!!, e.message!!.contains(why))
+        }
+        assertFalse(client().editByUid(listOf("$base/nothing/cal/"), "uid-1", "New", "Old", null))
+    }
+
     // ------------------------------------------------------------ discovery still follows redirects
 
     @Test fun discoveryFollowsWellKnownAndKeepsThePropfindBody() {

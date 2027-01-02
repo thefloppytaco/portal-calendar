@@ -11,13 +11,14 @@ import fi.iki.elonen.NanoHTTPD
 class ConfigServer(
     private val ctx: Context,
     private val store: ConfigStore,
+    port: Int = PORT,
     private val onConfigChanged: () -> Unit
-) : NanoHTTPD(PORT) {
+) : NanoHTTPD(port) {
 
     private class BodyTooLarge : Exception("request body too large")
 
     override fun serve(session: IHTTPSession): Response = try {
-        route(session)
+        gate(session) ?: route(session)
     } catch (e: BodyTooLarge) {
         // The unread body is still on the socket — don't let keep-alive reuse it.
         newFixedLengthResponse(Response.Status.PAYLOAD_TOO_LARGE, "application/json",
@@ -25,16 +26,81 @@ class ConfigServer(
     } catch (e: IllegalArgumentException) {
         newFixedLengthResponse(Response.Status.BAD_REQUEST, "application/json",
             "{\"error\":${jsonStr(e.message ?: "invalid input")}}")
+    } catch (e: java.net.UnknownHostException) {
+        newFixedLengthResponse(Response.Status.SERVICE_UNAVAILABLE, "application/json",
+            "{\"error\":\"The Portal can't reach the internet\"}")
+    } catch (e: org.json.JSONException) {
+        newFixedLengthResponse(Response.Status.BAD_REQUEST, "application/json",
+            "{\"error\":${jsonStr("something is missing or wrong in that request: ${e.message}")}}")
     } catch (e: Exception) {
         newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "application/json",
             "{\"error\":${jsonStr(e.message ?: e.javaClass.simpleName)}}")
     }
+
+    /** The caller's pairing token: a phone sends a cookie, a spoke Portal a header. */
+    private fun token(s: IHTTPSession): String? =
+        s.headers[Pairing.HEADER] ?: s.cookies.read(Pairing.COOKIE)
+
+    /** Handles pairing itself, and turns away unpaired callers when pairing is on. */
+    private fun gate(s: IHTTPSession): Response? {
+        if (s.uri == "/pair") return pair(s)
+        if (Pairing.allows(s.uri, Pairing.required(ctx), Pairing.isPaired(ctx, token(s)))) return null
+        if (s.uri == "/" || s.uri == "/index.html")
+            return newFixedLengthResponse(Response.Status.OK, "text/html", pairPage(""))
+        // The unread body is still on the socket, so don't let keep-alive reuse it.
+        return newFixedLengthResponse(Response.Status.UNAUTHORIZED, "application/json",
+            "{\"error\":\"This phone isn't paired. Open Settings on the Portal and scan the code.\"}")
+            .apply { addHeader("connection", "close") }
+    }
+
+    /** GET is the scanned QR or the typed-in code; POST is a spoke Portal. */
+    private fun pair(s: IHTTPSession): Response {
+        if (s.method == Method.POST) {
+            val o = org.json.JSONObject(readBody(s))
+            if (!Pairing.code.accepts(o.optString("code")))
+                throw IllegalArgumentException("that code is wrong or has expired")
+            return json(org.json.JSONObject()
+                .put("token", Pairing.add(ctx, o.optString("name", "Portal"))).toString())
+        }
+        val code = s.parameters["code"]?.firstOrNull().orEmpty()
+        // The board's QR is also how a paired phone opens the page: don't list it twice.
+        val paired = Pairing.isPaired(ctx, token(s))
+        if (!paired && (code.isEmpty() || !Pairing.code.accepts(code)))
+            return newFixedLengthResponse(Response.Status.OK, "text/html",
+                pairPage(if (code.isEmpty()) "" else "That code is wrong or has expired."))
+        return newFixedLengthResponse(Response.Status.REDIRECT, "text/html", "").apply {
+            addHeader("Location", "/")
+            addHeader("Cache-Control", "no-store") // it's a 301; a cached one would skip the cookie
+            if (!paired) setPairedCookie(s, this)
+        }
+    }
+
+    /** Turns the lock on without locking out the phone that asked for it. */
+    private fun lockFor(s: IHTTPSession, r: Response): Response {
+        Pairing.setRequired(ctx, true)
+        if (!Pairing.isPaired(ctx, token(s))) setPairedCookie(s, r)
+        onConfigChanged() // the board may be showing the plain setup QR
+        return r
+    }
+
+    private fun setPairedCookie(s: IHTTPSession, r: Response) {
+        val t = Pairing.add(ctx, Pairing.deviceName(s.headers["user-agent"]))
+        r.addHeader("Set-Cookie",
+            "${Pairing.COOKIE}=$t; Path=/; Max-Age=34560000; HttpOnly; SameSite=Lax")
+    }
+
+    private fun pairPage(error: String) =
+        ctx.assets.open("pair.html").bufferedReader().readText().replace("{{error}}", error)
 
     private fun route(s: IHTTPSession): Response = when {
         s.uri == "/" || s.uri == "/index.html" -> {
             val html = ctx.assets.open("config.html").bufferedReader().readText()
             newFixedLengthResponse(Response.Status.OK, "text/html", html)
         }
+        s.uri in PAGE_FILES -> newFixedLengthResponse(Response.Status.OK, PAGE_FILES[s.uri],
+            ctx.assets.open(s.uri.drop(1)).bufferedReader().readText()).apply { addHeader("Cache-Control", "no-cache") }
+        s.uri == "/api/secure" && s.method == Method.GET ->
+            json("{\"port\":${App.instance.securePort}}")
         s.uri == "/api/config" && s.method == Method.GET ->
             json(store.feedsJson())
         s.uri == "/api/config" && s.method == Method.POST -> {
@@ -44,9 +110,16 @@ class ConfigServer(
         }
         s.uri == "/api/sync" && s.method == Method.POST -> {
             readBody(s) // drain — an unread body corrupts the next keep-alive request
+            val now = System.currentTimeMillis()
+            if (store.feeds().isEmpty()) throw IllegalArgumentException("add a calendar first, under More, Calendars")
             onConfigChanged()
-            json("{\"ok\":true}")
+            if (App.instance.activeBoard == null) EventAlarm.syncInBackground(ctx)
+            json("{\"from\":$now}")
         }
+        // Finished once "at" has reached the "from" that starting it gave.
+        s.uri == "/api/sync" && s.method == Method.GET ->
+            json(org.json.JSONObject().put("at", App.instance.sync.lastStarted)
+                .put("problems", org.json.JSONArray(App.instance.sync.lastProblems)).toString())
         s.uri == "/manifest.json" && s.method == Method.GET ->
             newFixedLengthResponse(Response.Status.OK, "application/json", """
                 {"name":"Family Calendar","short_name":"Family",
@@ -68,6 +141,27 @@ class ConfigServer(
             Members.save(ctx, readBody(s))
             json(Members.publicJson(ctx))
         }
+        s.uri == "/api/birthdays" && s.method == Method.GET ->
+            json(Birthdays.json(ctx))
+        s.uri == "/api/birthdays" && s.method == Method.POST -> {
+            val out = Birthdays.mutate(ctx, org.json.JSONObject(readBody(s)))
+            onConfigChanged() // puts it on the calendar
+            json(out)
+        }
+        s.uri == "/api/history" && s.method == Method.GET ->
+            json(TaskHistory.json(ctx))
+        s.uri == "/api/aisles" && s.method == Method.GET ->
+            json(Aisles.json(ctx))
+        s.uri == "/api/aisles" && s.method == Method.POST ->
+            json(Aisles.mutate(ctx, org.json.JSONObject(readBody(s))))
+        s.uri == "/api/aisles/map" && s.method == Method.GET -> Aisles.map(ctx, s.parameters["shop"]?.firstOrNull().orEmpty())?.let {
+            newFixedLengthResponse(Response.Status.OK, "image/jpeg", it.inputStream(), it.length())
+                .apply { addHeader("Cache-Control", "no-store") }
+        } ?: throw IllegalArgumentException("no store map yet")
+        s.uri == "/api/aisles/map" && s.method == Method.POST ->
+            org.json.JSONObject(readBody(s)).let { json(Aisles.setMap(ctx, it.getString("shopId"), it.optString("image"))) }
+        s.uri == "/api/aisles/read" && s.method == Method.POST ->
+            json(Aisles.readMap(ctx, org.json.JSONObject(readBody(s)).getString("shopId")))
         s.uri == "/api/lists" && s.method == Method.GET ->
             json(FamilyLists.json(ctx))
         s.uri == "/api/lists" && s.method == Method.POST ->
@@ -84,6 +178,14 @@ class ConfigServer(
             json(Chores.statusJson(ctx))
         s.uri == "/api/chores" && s.method == Method.POST ->
             json(Chores.mutate(ctx, org.json.JSONObject(readBody(s))))
+        s.uri == "/api/rewards" && s.method == Method.GET ->
+            json(Rewards.statusJson(ctx))
+        s.uri == "/api/rewards" && s.method == Method.POST ->
+            json(Rewards.mutate(ctx, org.json.JSONObject(readBody(s))))
+        s.uri == "/api/timers" && s.method == Method.GET ->
+            json(Timers.statusJson(ctx))
+        s.uri == "/api/timers" && s.method == Method.POST ->
+            json(Timers.mutate(ctx, org.json.JSONObject(readBody(s))))
         s.uri == "/api/routines" && s.method == Method.GET ->
             json(Routines.statusJson(ctx))
         s.uri == "/api/routines" && s.method == Method.POST ->
@@ -108,6 +210,8 @@ class ConfigServer(
                 o.optString("image").takeIf { it.isNotEmpty() },
                 o.optString("mime").takeIf { it.isNotEmpty() }))
         }
+        s.uri == "/api/ai/voice" && s.method == Method.POST -> // only what was heard: nothing is added
+            json(Gemini.voiceCommand(ctx, org.json.JSONObject(readBody(s)).getString("audio")).toString())
         s.uri == "/api/ai/apply" && s.method == Method.POST ->
             json(Gemini.applyProposals(ctx, org.json.JSONObject(readBody(s))))
         s.uri == "/api/ai/recipe" && s.method == Method.POST ->
@@ -134,11 +238,30 @@ class ConfigServer(
             App.instance.notifyDataChanged()
             json(featuresJson())
         }
+        s.uri == "/api/pairing" && s.method == Method.GET ->
+            json(Pairing.statusJson(ctx, token(s)))
+        s.uri == "/api/pairing" && s.method == Method.POST -> {
+            val o = org.json.JSONObject(readBody(s))
+            o.optString("remove").takeIf { it.isNotEmpty() }?.let { Pairing.remove(ctx, it) }
+            val ok = json("{\"ok\":true}")
+            if (o.optBoolean("required")) lockFor(s, ok)
+            else {
+                if (o.has("required")) {
+                    Pairing.setRequired(ctx, o.getBoolean("required"))
+                    onConfigChanged()
+                }
+                ok
+            }
+        }
         s.uri == "/api/pin" && s.method == Method.GET ->
             json("{\"enabled\":${store.pin().isNotEmpty()}}")
         s.uri == "/api/pin" && s.method == Method.POST -> {
             store.setPin(org.json.JSONObject(readBody(s)).optString("pin"))
             json("{\"enabled\":${store.pin().isNotEmpty()}}")
+        }
+        s.uri == "/api/version" && s.method == Method.GET -> {
+            AppVersion.refresh()
+            json(AppVersion.statusJson(ctx))
         }
         s.uri == "/api/weather" && s.method == Method.GET ->
             json(Weather.statusJson(ctx))
@@ -183,7 +306,8 @@ class ConfigServer(
         }
         s.uri == "/api/google/begin" && s.method == Method.POST -> {
             val o = org.json.JSONObject(readBody(s))
-            val url = GoogleCal.begin(ctx, o.getString("clientId").trim(), o.getString("clientSecret").trim())
+            val url = if (o.optBoolean("drive")) GoogleCal.beginDrive(ctx)
+                else GoogleCal.begin(ctx, o.getString("clientId").trim(), o.getString("clientSecret").trim())
             json(org.json.JSONObject().put("authUrl", url).toString())
         }
         s.uri == "/api/google/code" && s.method == Method.POST -> {
@@ -212,6 +336,21 @@ class ConfigServer(
             newFixedLengthResponse(Response.Status.OK, "text/html",
                 "<html><body style=\"font-family:sans-serif;background:#f4f1ea;color:#333a45;padding:40px;\"><h2>$msg</h2></body></html>")
         }
+        s.uri == "/api/events" && s.method == Method.GET -> {
+            val from = s.parameters["from"]?.firstOrNull()
+            if (from == null) json(EventEdits.upcomingJson(ctx)) else json(EventEdits.upcomingJson(ctx,
+                runCatching { java.time.LocalDate.parse(from) }.getOrElse { throw IllegalArgumentException("that isn't a date") },
+                (s.parameters["days"]?.firstOrNull()?.toLongOrNull() ?: 1).coerceIn(1, 42)))
+        }
+        s.uri == "/api/event/delete" && s.method == Method.POST -> {
+            val uid = org.json.JSONObject(readBody(s)).getString("uid")
+            if (!Writers.deleteEvent(ctx, uid))
+                throw IllegalArgumentException("this event isn't on a calendar connected for two-way sync")
+            DeletedEvents.suppress(ctx, uid)
+            App.instance.lastEvents = App.instance.lastEvents.filterNot { it.uid == uid }
+            onConfigChanged()
+            json(EventEdits.upcomingJson(ctx))
+        }
         s.uri == "/api/event" && s.method == Method.POST -> {
             val o = org.json.JSONObject(readBody(s))
             val title = o.getString("title").trim()
@@ -222,7 +361,13 @@ class ConfigServer(
             val (start, end) = CalDav.eventWindow(
                 o.getString("date"), time,
                 o.optInt("durationMins", 60), allDay)
-            Writers.addEvent(ctx, title, start, end, allDay)
+            if (o.has("uid")) {
+                val ev = EventEdits.find(o.getString("uid"), o.getLong("was"), o.getString("feed"))
+                // The form has no end date, so an all-day event keeps its number of days.
+                if (ev.recurring) EventEdits.save(ctx, ev, title, IcsText.Timing(ev.start, ev.end, ev.allDay))
+                else EventEdits.save(ctx, ev, title, IcsText.Timing(start,
+                    if (allDay && ev.allDay) CalDav.addDays(start, CalDav.daysBetween(ev.start, ev.end)) else end, allDay))
+            } else Writers.addEvent(ctx, title, start, end, allDay, IcsText.Repeat.of(o.optString("repeat")))
             onConfigChanged() // pull feeds so the new event shows up ASAP
             json("{\"ok\":true}")
         }
@@ -238,11 +383,38 @@ class ConfigServer(
             ConfigBundle.import(ctx, readBody(s))
             App.instance.notifyDataChanged() // refresh chores/lists/meals tabs
             onConfigChanged() // rebuilds the board (layout/feeds/creds all may differ)
+            App.instance.onMain { EventAlarm.init(ctx) } // the backup may have the alarm on
             json("{\"ok\":true}")
+        }
+        s.uri == "/api/backup" && s.method == Method.GET ->
+            json(Backup.statusJson(ctx))
+        s.uri == "/api/backup" && s.method == Method.POST -> {
+            val o = org.json.JSONObject(readBody(s))
+            if (o.has("password")) Backup.setPassword(ctx, o.getString("password"))
+            if (o.has("every")) Backup.setEvery(ctx, o.getString("every"))
+            if (o.optBoolean("now")) Backup.run(ctx)
+            json(Backup.statusJson(ctx))
+        }
+        s.uri == "/api/backup/copies" && s.method == Method.GET ->
+            json(Backup.copiesJson(ctx))
+        s.uri == "/api/backup/file" && s.method == Method.GET ->
+            newFixedLengthResponse(Response.Status.OK, "application/octet-stream", Backup.sealed(ctx)).apply {
+                addHeader("Content-Disposition", "attachment; filename=\"${Backup.fileName()}\"")
+            }
+        s.uri == "/api/backup/restore" && s.method == Method.POST -> {
+            val o = org.json.JSONObject(readBody(s))
+            if (o.optBoolean("undo")) Backup.undo(ctx)
+            else Backup.restore(ctx, o.optString("id").ifEmpty { null },
+                o.optString("file").ifEmpty { null }, o.optString("password"))
+            FamilySync.applyRole(ctx) // the restored setup may be a hub's
+            App.instance.notifyDataChanged()
+            onConfigChanged()
+            json(Backup.statusJson(ctx))
         }
         s.uri == "/api/layout" && s.method == Method.GET ->
             json(org.json.JSONObject()
                 .put("weekStart", store.weekStart())
+                .put("weekStartResolved", store.weekStartResolved())
                 .put("defaultView", store.defaultView())
                 .put("orientation", store.orientation())
                 .put("orientationSwap", store.orientationSwap())
@@ -281,11 +453,19 @@ class ConfigServer(
             json(FamilySync.statusJson(ctx))
         s.uri == "/api/familysync" && s.method == Method.POST -> {
             val o = org.json.JSONObject(readBody(s))
-            FamilySync.setConfig(ctx,
-                if (o.has("role")) o.getString("role") else null,
-                if (o.has("manualHub")) o.getString("manualHub") else null,
-                if (o.has("mirrorAll")) o.getBoolean("mirrorAll") else null)
-            json(FamilySync.statusJson(ctx))
+            val hubCode = o.optString("hubCode")
+            if (hubCode.isNotEmpty()) {
+                // Not via setConfig: that restarts discovery and forgets the hub we found.
+                FamilySync.pairWithHub(ctx, hubCode)
+                // We now hold the hub's data and a key to it, so an open page here would bypass its lock.
+                lockFor(s, json(FamilySync.statusJson(ctx)))
+            } else {
+                FamilySync.setConfig(ctx,
+                    if (o.has("role")) o.getString("role") else null,
+                    if (o.has("manualHub")) o.getString("manualHub") else null,
+                    if (o.has("mirrorAll")) o.getBoolean("mirrorAll") else null)
+                json(FamilySync.statusJson(ctx))
+            }
         }
         // Served by a hub to its spokes: raw shared family files (no secrets).
         s.uri == "/api/family" && s.method == Method.GET ->
@@ -298,6 +478,26 @@ class ConfigServer(
         s.uri == "/api/effects" && s.method == Method.POST -> {
             store.setChoreEffects(org.json.JSONObject(readBody(s)).getBoolean("enabled"))
             json("{\"enabled\":${store.choreEffects()}}")
+        }
+        s.uri == "/api/eventalarm" && s.method == Method.GET ->
+            json(EventAlarm.statusJson(ctx))
+        s.uri == "/api/eventalarm" && s.method == Method.POST -> {
+            val o = org.json.JSONObject(readBody(s))
+            if (o.has("enabled")) EventAlarm.setEnabled(ctx, o.getBoolean("enabled"))
+            o.optJSONObject("settings")?.let {
+                EventAlarmSettings.update(ctx, it)
+                App.instance.onMain { EventAlarm.arm(ctx) }
+            }
+            when (o.optString("action")) {
+                "test" -> EventAlarmService.test(ctx)
+                "stop" -> EventAlarmService.stop(ctx)
+                "snooze" -> {
+                    if (!EventAlarmService.ringing) throw IllegalArgumentException("nothing is ringing")
+                    App.instance.onMain { EventAlarm.snooze(ctx) }
+                }
+                "permission" -> EventAlarm.openPermission(ctx)
+            }
+            json(EventAlarm.statusJson(ctx))
         }
         s.uri == "/api/screensaver" && s.method == Method.GET ->
             json(Screensaver.statusJson(ctx))
@@ -353,6 +553,9 @@ class ConfigServer(
     companion object {
         // portal-remote already owns 8080 on this device.
         const val PORT = 8090
+        private val PAGE_FILES = mapOf("/app.css" to "text/css",
+            "/app.js" to "text/javascript", "/quick.js" to "text/javascript")
+
         // Generous for base64 photos on /api/ai/import, tiny vs the heap.
         const val MAX_BODY = 16 * 1024 * 1024
     }
