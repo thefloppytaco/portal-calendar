@@ -141,13 +141,15 @@
       <strong style="font-size:14px;">Add a chore</strong>
       <div id="choreBank" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"></div>
       <div class="row2" style="margin-top:8px;">
-        <select id="chIcon" style="margin:0;flex:none;width:84px;">
+        <select id="chIcon" aria-label="Icon" onchange="ownIcon(this)" style="margin:0;flex:none;width:84px;">
           <option>⭐</option><option>🛏️</option><option>🦷</option><option>🧹</option>
           <option>🐕</option><option>📚</option><option>🍽️</option><option>🧺</option>
           <option>🚿</option><option>⚽</option><option>🎒</option><option>🗑️</option>
+          <option value="">Your own…</option>
         </select>
         <input type="text" id="chTitle" placeholder="e.g. Make your bed" autocomplete="off" style="margin:0;">
       </div>
+      <input type="text" id="chIconOwn" aria-label="Your own emoji" placeholder="Type or paste any emoji" autocomplete="off" style="display:none;margin:8px 0 0;" oninput="takeIcon('chIcon', this)">
       <div id="chMembers" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;"></div>
       <div class="row2">
         <select id="chMode" style="margin:0;" onchange="renderChoreSchedule()">
@@ -170,13 +172,15 @@
       <strong id="rtForm" style="font-size:14px;scroll-margin-top:16px;">Add an item</strong>
       <div id="routineBank" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"></div>
       <div class="row2" style="margin-top:8px;">
-        <select id="rtIcon" style="margin:0;flex:none;width:84px;">
+        <select id="rtIcon" aria-label="Icon" onchange="ownIcon(this)" style="margin:0;flex:none;width:84px;">
           <option>✅</option><option>🎒</option><option>📚</option><option>🥪</option>
           <option>💧</option><option>👟</option><option>🧥</option><option>🦷</option>
           <option>🛏️</option><option>👕</option><option>🍎</option><option>🌙</option>
+          <option value="">Your own…</option>
         </select>
         <input type="text" id="rtTitle" placeholder="e.g. Pack homework" autocomplete="off" style="margin:0;">
       </div>
+      <input type="text" id="rtIconOwn" aria-label="Your own emoji" placeholder="Type or paste any emoji" autocomplete="off" style="display:none;margin:8px 0 0;" oninput="takeIcon('rtIcon', this)">
       <div id="rtMembers" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;"></div>
       <div id="rtShare" style="display:none;font-size:13px;color:#737983;margin:6px 0;">Anyone else you pick gets this too. If they already have it, theirs is updated.</div>
       <div class="row2">
@@ -1434,8 +1438,31 @@ function renderChoreBank(){
     `<button class="ghost" style="padding:8px 12px;font-size:13px;${i < learned.length ? 'border:1px solid #f0584c;' : ''}"
              onclick="pickBank('${icon}', ${JSON.stringify(title)})">${icon} ${esc(title)}</button>`).join('');
 }
+const EMOJI = /\p{RI}\p{RI}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}[\p{EMod}\uFE0F\u{E0020}-\u{E007F}]*(\u200D\p{Extended_Pictographic}[\p{EMod}\uFE0F]*)*/u;
+/** Adds icons to a list that doesn't offer them, above "Your own…". */
+function offerIcons(list, icons){
+  const s = document.getElementById(list);
+  for (const icon of icons) if (icon && ![...s.options].some(o => o.value === icon)) s.add(new Option(icon), s.options.length - 1);
+}
+function setIcon(list, icon){
+  const s = document.getElementById(list);
+  offerIcons(list, [icon]);
+  s.value = icon;
+  ownIcon(s);
+}
+/** Shows the box for an emoji of your own while that's what is picked. */
+function ownIcon(s){
+  const own = document.getElementById(s.id + 'Own');
+  own.style.display = s.value ? 'none' : '';
+  own.value = '';
+  if (!s.value) own.focus();
+}
+function takeIcon(list, own){
+  const emoji = own.value.match(EMOJI);
+  if (emoji) setIcon(list, emoji[0]);
+}
 function pickBank(icon, title){
-  document.getElementById('chIcon').value = icon;
+  setIcon('chIcon', icon);
   document.getElementById('chTitle').value = title;
 }
 
@@ -1467,6 +1494,7 @@ function memberName(id){
 
 function renderChores(){
   const st = choreStatus;
+  offerIcons('chIcon', st.chores.map(c => c.icon));
   // Star tally with editable weekly goals
   document.getElementById('starBox').innerHTML = (st.members || []).map(m => {
     const stars = st.stars[m.id] || 0;
@@ -1581,14 +1609,8 @@ function renderRoutineBank(){
     `<button class="ghost" style="padding:8px 12px;font-size:13px;"
              onclick="pickRoutineBank('${icon}', ${JSON.stringify(title)})">${icon} ${esc(title)}</button>`).join('');
 }
-/** Icons the list doesn't offer are added to it, so they aren't lost. */
-function setRoutineIcon(icon){
-  const s = document.getElementById('rtIcon');
-  if (![...s.options].some(o => o.value === icon)) s.add(new Option(icon));
-  s.value = icon;
-}
 function pickRoutineBank(icon, title){
-  setRoutineIcon(icon);
+  setIcon('rtIcon', icon);
   document.getElementById('rtTitle').value = title;
 }
 
@@ -1621,6 +1643,7 @@ function routineMemberName(id){
 
 function renderRoutines(){
   const st = routineStatus;
+  offerIcons('rtIcon', st.items.map(c => c.icon));
   const dayNames = ['','Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
   document.getElementById('routineBox').innerHTML = (st.items || []).map(c => {
     const days = c.oneTime ? ('One time · ' + (c.date || ''))
@@ -1679,7 +1702,7 @@ async function routineAct(action){
 function editRoutine(id){
   const c = routineStatus.items.find(c => c.id === id), el = x => document.getElementById(x);
   routineEditId = id;
-  setRoutineIcon(c.icon || '✅');
+  setIcon('rtIcon', c.icon || '✅');
   el('rtTitle').value = c.title;
   el('rtSection').value = c.section || 'morning';
   el('rtStart').value = c.start || ''; el('rtEnd').value = c.end || '';
