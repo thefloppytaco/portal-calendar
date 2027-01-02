@@ -205,6 +205,7 @@
       <input type="date" id="rtDate" style="display:none;">
       <button id="rtSave" style="width:100%;" onclick="saveRoutine()">Add item</button>
       <button id="rtCancel" class="ghost" style="width:100%;margin-top:8px;display:none;" onclick="endRoutineEdit()">Cancel</button>
+      <button id="rtRemove" class="ghost" style="width:100%;margin-top:8px;color:#b3261e;display:none;" onclick="deleteRoutine(routineEditId)">Remove this routine</button>
     </div>
     <div id="routineMsg" class="msgline"></div>
   </div>
@@ -1880,26 +1881,35 @@ function toggleRoutineDay(v){
   renderRoutineDayChips();
 }
 
+/** The default icon looks like a job already ticked off, so it isn't shown. */
+const itemName = c => (c.icon && c.icon !== '✅' ? c.icon + ' ' : '') + c.title;
+const ofSection = (items, sec) => items.filter(c => (c.section || 'morning') === sec).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
+/**
+ * Routines with each part of the day named once, and on a wide screen a column for each person.
+ * `under` is the line below a person's name, and `row` is one routine. Empty if there are none.
+ */
+function dayPlan(members, items, under, row){
+  const known = members.map(m => m.id);
+  const people = [...members.map(m => [m.name, m.color, items.filter(c => c.memberId === m.id)]), ['Anyone', '#8b949e', items.filter(c => !known.includes(c.memberId))]].filter(([, , list]) => list.length);
+  return people.length ? `<div class="plan" style="--people:${people.length}">
+    <div class="who"><span></span>${people.map(([name, color, list]) => `<div><i style="background:${esc(color)}"></i><b>${esc(name)}</b><span class="note">${under(list)}</span></div>`).join('')}</div>
+    ${Object.keys(SECTION_ICON).filter(sec => ofSection(items, sec).length).map(sec => `<section><h3>${SECTION_ICON[sec]} ${SECTION_NAME[sec]}</h3>${people.map(([name, , list]) =>
+      `<div>${ofSection(list, sec).map(c => row(c, name)).join('')}</div>`).join('')}</section>`).join('')}</div>` : '';
+}
+
 function renderRoutines(){
   const st = routineStatus;
-  document.getElementById('routineBox').innerHTML = kidCards(st.members, st.items, () => ['', ''], mine => Object.keys(SECTION_ICON).map(sec => {
-    const part = mine.filter(c => (c.section || 'morning') === sec).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
-    return part.length ? `<h3 class="part">${SECTION_ICON[sec]} ${SECTION_NAME[sec]}</h3>` + part.map(c => `<div class="cal-row">
-      <span style="font-size:20px;">${esc(c.icon || '✅')}</span>
-      <div class="grow">
-        <div class="cal-name">${esc(c.title)}</div>
-        <div class="cal-url">${routineTime(c) ? esc(routineTime(c)) + ' · ' : ''}${esc(daysText(c))}</div>
-      </div>
-      <button class="edit" onclick="editRoutine('${esc(c.id)}')" aria-label="Edit ${esc(c.title)}">✎</button>
-      <button class="del" onclick="deleteRoutine('${esc(c.id)}')" aria-label="Remove ${esc(c.title)}">✕</button>
-    </div>`).join('') : '';
-  }).join(''));
+  const plan = dayPlan(st.members, st.items, list => list.length + (list.length === 1 ? ' routine' : ' routines'), (c, name) => {
+    const when = [routineTime(c), daysText(c) === 'Every day' ? '' : daysText(c)].filter(Boolean).join(' · ');
+    return `<button class="plain pick" onclick="editRoutine('${esc(c.id)}')" aria-label="Edit ${esc(c.title)}, ${esc(name)}"><span class="what">${esc(itemName(c))}${when ? `<small>${esc(when)}</small>` : ''}</span><span class="note whose">${esc(name)}</span></button>`;
+  });
+  document.getElementById('routineBox').innerHTML = `<div class="card full">${plan || (st.members.length ? 'No routines yet. Add the first one below.' : 'Add your family first, under More, People.')}</div>`;
 
   const editing = !!routineEditId;
   document.getElementById('rtForm').textContent = editing ? 'Edit item' : 'Add an item';
   document.getElementById('routineBank').style.display = editing ? 'none' : 'flex';
   document.getElementById('rtSave').textContent = editing ? 'Save changes' : 'Add item';
-  document.getElementById('rtCancel').style.display = editing ? '' : 'none';
+  for (const id of ['rtCancel', 'rtRemove']) document.getElementById(id).style.display = editing ? '' : 'none';
   if (!editing && !routineSelMembers.length && st.members && st.members.length)
     routineSelMembers = [st.members[0].id];
   document.getElementById('rtMembers').innerHTML = (st.members || []).map(m => {
