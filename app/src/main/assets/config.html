@@ -128,13 +128,15 @@
     <div>
       <div id="choreBank" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"></div>
       <div class="row2" style="margin-top:8px;">
-        <select id="chIcon" style="margin:0;flex:none;width:84px;">
+        <select id="chIcon" aria-label="Icon" onchange="ownIcon(this)" style="margin:0;flex:none;width:84px;">
           <option>⭐</option><option>🛏️</option><option>🦷</option><option>🧹</option>
           <option>🐕</option><option>📚</option><option>🍽️</option><option>🧺</option>
           <option>🚿</option><option>⚽</option><option>🎒</option><option>🗑️</option>
+          <option value="">Your own…</option>
         </select>
         <input type="text" id="chTitle" placeholder="e.g. Make your bed" autocomplete="off" style="margin:0;">
       </div>
+      <input type="text" id="chIconOwn" aria-label="Your own emoji" placeholder="Type or paste any emoji" autocomplete="off" style="display:none;margin:8px 0 0;" oninput="takeIcon('chIcon', this)">
       <div id="chMembers" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;"></div>
       <div class="row2">
         <select id="chMode" style="margin:0;" onchange="renderChoreSchedule()">
@@ -174,13 +176,15 @@
     <div>
       <div id="routineBank" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"></div>
       <div class="row2" style="margin-top:8px;">
-        <select id="rtIcon" style="margin:0;flex:none;width:84px;">
+        <select id="rtIcon" aria-label="Icon" onchange="ownIcon(this)" style="margin:0;flex:none;width:84px;">
           <option>✅</option><option>🎒</option><option>📚</option><option>🥪</option>
           <option>💧</option><option>👟</option><option>🧥</option><option>🦷</option>
           <option>🛏️</option><option>👕</option><option>🍎</option><option>🌙</option>
+          <option value="">Your own…</option>
         </select>
         <input type="text" id="rtTitle" placeholder="e.g. Pack homework" autocomplete="off" style="margin:0;">
       </div>
+      <input type="text" id="rtIconOwn" aria-label="Your own emoji" placeholder="Type or paste any emoji" autocomplete="off" style="display:none;margin:8px 0 0;" oninput="takeIcon('rtIcon', this)">
       <div id="rtMembers" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;"></div>
       <div id="rtShare" style="display:none;font-size:13px;color:#737983;margin:6px 0;">Anyone else you pick gets this too. If they already have it, theirs is updated.</div>
       <div class="row2">
@@ -1624,8 +1628,31 @@ function renderChoreBank(){
     `<button class="ghost" style="padding:8px 12px;font-size:13px;${i < learned.length ? 'border:1px solid #f0584c;' : ''}"
              onclick="pickBank(${esc(JSON.stringify(icon))}, ${esc(JSON.stringify(title))})">${esc(icon)} ${esc(title)}</button>`).join('');
 }
+const EMOJI = /\p{RI}\p{RI}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}[\p{EMod}\uFE0F\u{E0020}-\u{E007F}]*(\u200D\p{Extended_Pictographic}[\p{EMod}\uFE0F]*)*/u;
+/** Adds icons to a list that doesn't offer them, above "Your own…". */
+function offerIcons(list, icons){
+  const s = document.getElementById(list);
+  for (const icon of icons) if (icon && ![...s.options].some(o => o.value === icon)) s.add(new Option(icon), s.options.length - 1);
+}
+function setIcon(list, icon){
+  const s = document.getElementById(list);
+  offerIcons(list, [icon]);
+  s.value = icon;
+  ownIcon(s);
+}
+/** Shows the box for an emoji of your own while that's what is picked. */
+function ownIcon(s){
+  const own = document.getElementById(s.id + 'Own');
+  own.style.display = s.value ? 'none' : '';
+  own.value = '';
+  if (!s.value) own.focus();
+}
+function takeIcon(list, own){
+  const emoji = own.value.match(EMOJI);
+  if (emoji) setIcon(list, emoji[0]);
+}
 function pickBank(icon, title){
-  document.getElementById('chIcon').value = icon;
+  setIcon('chIcon', icon);
   document.getElementById('chTitle').value = title;
 }
 
@@ -1674,6 +1701,7 @@ function kidCards(members, items, head, rows){
 
 function renderChores(){
   const st = choreStatus;
+  offerIcons('chIcon', st.chores.map(c => c.icon));
   if (!typingIn('choreBox')) document.getElementById('choreBox').innerHTML = kidCards(st.members, st.chores, m => {
     const stars = st.stars[m.id] || 0, goal = st.goals[m.id] || 10;
     return [`<span style="flex:none;">⭐ ${stars} /</span>
@@ -1852,14 +1880,8 @@ function renderRoutineBank(){
     `<button class="ghost" style="padding:8px 12px;font-size:13px;"
              onclick="pickRoutineBank('${icon}', ${esc(JSON.stringify(title))})">${icon} ${esc(title)}</button>`).join('');
 }
-/** Icons the list doesn't offer are added to it, so they aren't lost. */
-function setRoutineIcon(icon){
-  const s = document.getElementById('rtIcon');
-  if (![...s.options].some(o => o.value === icon)) s.add(new Option(icon));
-  s.value = icon;
-}
 function pickRoutineBank(icon, title){
-  setRoutineIcon(icon);
+  setIcon('rtIcon', icon);
   document.getElementById('rtTitle').value = title;
 }
 
@@ -1903,6 +1925,7 @@ function dayPlan(members, items, under, row){
 
 function renderRoutines(){
   const st = routineStatus;
+  offerIcons('rtIcon', st.items.map(c => c.icon));
   const plan = dayPlan(st.members, st.items, list => list.length + (list.length === 1 ? ' routine' : ' routines'), (c, name) => {
     const when = [routineTime(c), daysText(c) === 'Every day' ? '' : daysText(c)].filter(Boolean).join(' · ');
     return `<button class="plain pick" onclick="editRoutine('${esc(c.id)}')" aria-label="Edit ${esc(c.title)}, ${esc(name)}"><span class="what">${esc(itemName(c))}${when ? `<small>${esc(when)}</small>` : ''}</span><span class="note whose">${esc(name)}</span></button>`;
@@ -1948,7 +1971,7 @@ async function routineAct(action){
 function editRoutine(id){
   const c = routineStatus.items.find(c => c.id === id), el = x => document.getElementById(x);
   routineEditId = id;
-  setRoutineIcon(c.icon || '✅');
+  setIcon('rtIcon', c.icon || '✅');
   el('rtTitle').value = c.title;
   el('rtSection').value = c.section || 'morning';
   el('rtStart').value = c.start || ''; el('rtEnd').value = c.end || '';
