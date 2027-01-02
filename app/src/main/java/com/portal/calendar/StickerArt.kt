@@ -22,11 +22,10 @@ internal object KidsStyle {
 
     private val fonts = HashMap<Int, Typeface>()
 
-    /** Baloo 2, falling back to the system font for letters it lacks. */
+    /** Baloo 2 in [weight] 600, 700 or 800, falling back to the system font for letters it lacks. */
     fun font(ctx: Context, weight: Int): Typeface = fonts.getOrPut(weight) {
         runCatching {
-            Typeface.Builder(ctx.assets, "fonts/baloo2.ttf").setFontVariationSettings("'wght' $weight")
-                .setWeight(weight).setFallback("sans-serif").build()
+            Typeface.Builder(ctx.assets, "fonts/baloo2-$weight.ttf").setWeight(weight).setFallback("sans-serif").build()
         }.getOrNull() ?: Typeface.DEFAULT_BOLD
     }
 
