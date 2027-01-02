@@ -180,6 +180,7 @@
         <input type="text" id="rtTitle" placeholder="e.g. Pack homework" autocomplete="off" style="margin:0;">
       </div>
       <div id="rtMembers" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;"></div>
+      <div id="rtShare" style="display:none;font-size:13px;color:#737983;margin:6px 0;">Anyone else you pick gets this too. If they already have it, theirs is updated.</div>
       <div class="row2">
         <label style="flex:none;">When</label>
         <select id="rtSection" style="margin:0;" onchange="renderRoutineSchedule()">
@@ -1909,7 +1910,7 @@ function renderRoutines(){
   document.getElementById('rtForm').textContent = editing ? 'Edit item' : 'Add an item';
   document.getElementById('routineBank').style.display = editing ? 'none' : 'flex';
   document.getElementById('rtSave').textContent = editing ? 'Save changes' : 'Add item';
-  for (const id of ['rtCancel', 'rtRemove']) document.getElementById(id).style.display = editing ? '' : 'none';
+  for (const id of ['rtCancel', 'rtRemove', 'rtShare']) document.getElementById(id).style.display = editing ? '' : 'none';
   if (!editing && !routineSelMembers.length && st.members && st.members.length)
     routineSelMembers = [st.members[0].id];
   document.getElementById('rtMembers').innerHTML = (st.members || []).map(m => {
@@ -1920,8 +1921,7 @@ function renderRoutines(){
 }
 
 function toggleRoutineMember(id){
-  if (routineEditId) routineSelMembers = routineSelMembers.includes(id) ? [] : [id]; // an item is one person's, or anyone's
-  else routineSelMembers = routineSelMembers.includes(id)
+  routineSelMembers = routineSelMembers.includes(id)
     ? routineSelMembers.filter(x => x !== id) : [...routineSelMembers, id];
   renderRoutines();
 }
@@ -1974,7 +1974,7 @@ async function saveRoutine(){
   if (!title) return show('routineMsg', 'Give the item a name', false);
   if (!editing && !routineSelMembers.length) return show('routineMsg', 'Pick at least one person', false);
   const action = {title, icon: val('rtIcon'), section: val('rtSection')};
-  if (editing) Object.assign(action, {action:'editItem', itemId:editing, memberId:routineSelMembers[0] || ''});
+  if (editing) Object.assign(action, {action:'editItem', itemId:editing, memberIds:routineSelMembers});
   else Object.assign(action, {action:'addItem', memberIds:routineSelMembers});
   if (action.section === 'fixed') {
     action.start = val('rtStart'); action.end = val('rtEnd');
