@@ -41,12 +41,25 @@ other in step over Wi-Fi — no account, no cloud.
 - **…or any CalDAV server** — connect a CalDAV account (iCloud, or your own
   Nextcloud, Radicale, Baïkal, Fastmail…) and put its calendars on the board with one
   tap, no share link needed. See [Connecting a CalDAV server](#connecting-a-caldav-server).
-- **Two-way event create *and delete*** — add events from the board (`+ Add`) or the
-  setup page, and **remove an event by tapping it → 🗑 Remove**. Both write to the
+- **Two-way event create, *edit and delete*** — add events from the board (`+ Add`) or the
+  setup page, one-off or repeating, and **change or remove one by tapping it**. Repeating
+  events can be renamed but not moved. Both write to the
   *real* calendar (iCloud or any CalDAV server with a password, Google via its API
   with your own OAuth client), so changes sync to everyone's phones natively. (Remove
   shows only for events on a connected account; a deleted event stays hidden on the
   board even while a slow secret-iCal feed catches up.)
+- **Timers** — tap ⏲ Timer for cooking, homework or screen time, or start one from the
+  setup page. Several can run at once, and they ring with the alarm sound.
+- **Event alarm (optional)** — sounds when a timed event starts, or up to a day before
+  (pick as many times as you like), and keeps going until someone taps **Snooze** or **Stop**, on the Portal or the setup page, or a time limit you choose. It
+  works with the board closed too. All-day events stay quiet. Pick which calendars ring,
+  and optionally **chores** (times per chore) and **routines** (times for morning,
+  afternoon and evening, which any weekday can change), for the family members you choose. Those can ring when it's time
+  to start, when they should be done, or both, and stay quiet once ticked off. Off by default; turn it on per Portal in Settings.
+  On Android 10 Portals, Settings also asks for "display over other apps", so the Stop
+  button can appear while another app or the screensaver is showing.
+- **Birthdays** — add them once on the setup page; they show every year with the age, and
+  the board counts down the last 30 days.
 - **Weather** — free Open-Meteo forecasts: current conditions in the sidebar, daily
   highs in the week header, an hour-accurate forecast on each event.
 
@@ -58,6 +71,21 @@ other in step over Wi-Fi — no account, no cloud.
 - Add chores on the board (`+ Add`, with a quick-pick bank that **learns your
   family's frequent chores**) or on the page; long-press a card to remove one.
 - Optional **per-kid PIN**: only that kid — or a parent — can check off their chores.
+- **Kids' home screen** (optional) — a big coloured panel for each child with today's jobs to
+  tap, and the clock, weather, next event and dinner along the top. Pick it under **Home
+  screen** in Settings, on the board or the page; it can also show just chores, routines,
+  lists or the calendar.
+  The calendar (by day, week or month), chores, routines, lists, meals and settings open in the
+  same style. By day, an event sits with the person its title mentions or its calendar is named after.
+- **Points, stickers and gems** — on the kids' home, a routine is worth 10 points, a chore 20,
+  and finishing a part of the day 20 more. Points never go down when stars are spent. They
+  earn bronze, silver, gold and platinum stickers over about six months, and now and then a
+  job hides a rare gem. Scores are in backups and shared between synced Portals.
+- **Rewards** — set what stars can buy ("Pick the film", 15 ⭐). A kid taps 🎁 by their
+  name to ask, the stars are held, and a parent says yes or no on the board or the page.
+  Saved stars don't expire, and spending them never lowers the weekly goal.
+- **Taking turns** — pick two or more people for a repeating chore and it can rotate
+  between them, each time or weekly.
 - **Celebrations** — every check-off pops a burst of stars/confetti from the card,
   with a bigger payoff when a kid reaches their weekly goal. Toggle it off in Settings.
 
@@ -69,10 +97,15 @@ other in step over Wi-Fi — no account, no cloud.
   one-time, add on the board or the page, long-press to remove) — but with no stars:
   each member's header shows a simple **done-so-far progress bar**, and everything
   resets the next morning. Finishing the list is the point.
+- **Edit** any item with ✎ on the setup page; today's tick stays.
+- **Fixed time** — give an item its own start and end, such as homework from 16:00 to
+  17:00. With routine alarms on, it rings at the start.
 - **Off by default.** The tab only appears once you switch Routines on (setup wizard
   or Settings → Board tabs), so families who don't want it never see it.
 
 ### 📝 Lists, meals & magic words
+- **Sort by aisle** — group a shopping list in the order you walk the shop. Add each shop
+  you use with its own aisles, keep a photo of its map, or let the optional AI read it.
 - **Shared lists** (groceries, to-dos, packing) editable on the board and from any
   phone on the Wi-Fi; link any list **two-way with Google Tasks** to use it away
   from home.
@@ -95,6 +128,7 @@ model picker is populated from it, and calls auto-fall-back if a model is retire
   on groceries"). Gemini transcribes and acts on your *own* key — a private,
   no-subscription alternative to Alexa. Tap-to-talk (the Portal has no wake-word for
   side-loaded apps), and it routes through the same confirm-able action pipeline.
+  The phone page has the same mic, using the phone's microphone, and asks before adding.
 - **Smart Import** — paste an email or photograph a school flyer; AI proposes events,
   list items and chores, and nothing is added until you confirm.
 - **✨ Plan a meal** — name a dish (board or page): AI writes the recipe, slots it
@@ -119,9 +153,19 @@ and no account — just your Wi-Fi.
 ### 🛡 Family-proofing
 - **Kid lock** — an optional 4-digit PIN gates adding, Settings, and deletions on
   the touchscreen, while chore and list check-offs stay kid-friendly.
+- **Paired phones (optional)** — turn it on under More → Phones and locks and only phones that have
+  scanned the code on the board can open the setup page. Remove a phone any time; a
+  Portal that follows this one pairs with the same code, and its own page is locked too.
+  Pair two devices if you use a kid-lock PIN: with the PIN forgotten and no paired phone
+  left, the only way back in is clearing the app's data.
 - **Idle screen, your call** — keep the calendar up as a true always-on display,
   **or** let it hand off to the Portal's screensaver after a few idle minutes (gentler
   on the panel; a tap brings the board right back), or leave it off entirely.
+- **Cloud backup (optional)** — every night or week, everything on the Portal is saved
+  to your own Google Drive, encrypted with a password only you know. The last 7 versions
+  are kept, Settings warns you if backups are being missed, and a restore can be undone.
+  Needs the Google connection plus the Google Drive API turned on in the same Cloud
+  project. No Google? Download the same encrypted file instead.
 - **Backup & clone** — export the whole setup (calendars, members, chores/lists/meals,
   layout, *and* your connected accounts + AI key) as one code and paste it into another
   Portal to clone it. The code holds credentials, so keep it private.
@@ -175,12 +219,16 @@ the look (theme, layout, idle screen, size) and — if you have more than one �
 your Portals together. Every step is skippable and everything's changeable later. Add
 the page to your phone's home screen and it opens like an app.
 
+On the phone, **Today**, **Calendar**, **Shopping** and **Kids** are one tap away, and you can
+choose those buttons per phone. The calendar shows a day, a week or a month. Tap **+** and type "dentist Tuesday 3pm" or "milk, eggs", which
+works without AI. Everything else, including all settings and help, is under **More**.
+
 ## Connecting a CalDAV server
 
-Besides iCloud, the **Settings → Two-way sync → iCloud or CalDAV** card connects any
+Besides iCloud, the **More → Calendars → iCloud or CalDAV** card connects any
 CalDAV server. One account per Portal.
 
-1. In the setup page open **Settings → Two-way sync**.
+1. In the setup page open **More → Calendars**.
 2. **Server** — the server's CalDAV address (leave it blank for iCloud):
 
    | Server | Address |
@@ -264,6 +312,8 @@ bootloader. The design works within that:
 - **The setup page** is served from the Portal itself (NanoHTTPD on `:8090`) as an
   installable PWA. No cloud, no accounts; nothing leaves your LAN except the feed
   fetches and the APIs you explicitly connect.
+- **The secure address** is the same page over https on `:9090`, because browsers only allow
+  the microphone there. The Portal signs its own certificate, so each phone warns once.
 - **Multi-Portal sync** needs no server: the hub advertises itself over mDNS
   (`NsdManager`) and serves the shared family files through the same `:8090` HTTP
   endpoint; followers discover it, poll it, and write their edits back to it — so the
@@ -273,9 +323,13 @@ bootloader. The design works within that:
 
 Calendar URLs, the iCloud / CalDAV password, Google OAuth tokens, and the
 optional Gemini key live only in the app's private storage on the Portal. Treat
-secret calendar links like passwords. The setup page is unauthenticated by design —
-anyone on your Wi-Fi can open it — so treat your home network accordingly. The
+secret calendar links like passwords. By default anyone on
+your Wi-Fi can open the setup page, including the export code with those credentials;
+turn on **Paired phones** (More → Phones and locks) to limit it to phones you have paired. Pages are
+plain HTTP unless you use the secure address below, so treat your home network accordingly. The
 optional usage-stats permission is used solely to detect the stock photo frame.
+To show whether a newer version is out, the app asks GitHub for the latest release at
+most twice a day, when the setup page or ⚙ Settings is opened. Nothing about you is sent.
 
 ## License
 

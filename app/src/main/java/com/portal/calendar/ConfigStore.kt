@@ -126,6 +126,14 @@ class ConfigStore(ctx: Context) {
         prefs.edit().putInt("week_start", if (day in 1..7) day else 0).commit()
     }
 
+    /** What the home screen shows: "classic" for the calendar with its sidebar, else one of [HOMES] for kids. */
+    fun home(): String = prefs.getString("home", CLASSIC).takeIf { h -> HOMES.any { it.first == h } } ?: CLASSIC
+
+    fun setHome(v: String) {
+        require(HOMES.any { it.first == v }) { "unknown home screen" }
+        prefs.edit().putString("home", v).commit()
+    }
+
     /** Which calendar view the board opens on. 0=Day 1=Week 2=Month 3=Plan. */
     fun defaultView(): Int = prefs.getInt("default_view", 1).coerceIn(0, 3)
 
@@ -176,6 +184,9 @@ class ConfigStore(ctx: Context) {
 
     companion object {
         private const val KEY = "feeds"
+        const val CLASSIC = "classic"
+        val HOMES = listOf(CLASSIC to "Classic board", "both" to "Chores and routines", "chores" to "Chores",
+            "routines" to "Routines", "lists" to "Lists", "calendar" to "Calendar")
 
         /** A feed's text setting: "black" / "auto" as given, anything else (or missing) = "white". */
         fun cleanText(raw: String?): String = when (raw?.trim()?.lowercase()) {

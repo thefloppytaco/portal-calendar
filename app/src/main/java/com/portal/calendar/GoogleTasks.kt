@@ -47,7 +47,7 @@ object GoogleTasks {
     /** Links [listId] to a same-named Google task list (created if needed). */
     fun link(ctx: Context, listId: String) {
         if (!GoogleCal.isConnected(ctx))
-            throw IllegalArgumentException("connect Google first (Settings → Two-way sync)")
+            throw IllegalArgumentException("connect Google first (More → Calendars)")
         val name = find(Data.readArray(ctx, FILE), listId).optString("name")
         val existing = taskLists(ctx).firstOrNull { it.second.equals(name, true) }
         val gid = existing?.first ?: run {

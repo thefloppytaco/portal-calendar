@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Base64
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 
 /**
  * Whole-Portal config export/import — a one-paste clone of this device onto
@@ -20,12 +21,13 @@ object ConfigBundle {
     private const val PREFS = "config"
 
     // Prefs that are caches/short-lived — re-derived on the target device.
-    private val SKIP_PREFS = setOf("g_access", "g_token_exp")
+    private val SKIP_PREFS = setOf("g_access", "g_token_exp", "event_alarm_last", "event_alarm_snoozed", Timers.PREF) +
+        Pairing.PREFS + Backup.PREFS
 
     private val DATA_FILES = listOf(
         "members.json", "lists.json", "chores.json", "chore_done.json",
         "star_goals.json", "chore_history.json", "mealplan.json",
-        "recipes.json", "magic_done.json", "routines.json", "routine_done.json")
+        "recipes.json", "magic_done.json", "routines.json", "routine_done.json", Aisles.FILE, Birthdays.FILE, TaskHistory.FILE, Stickers.FILE) + Rewards.FILES
 
     fun export(ctx: Context): String {
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -53,8 +55,13 @@ object ConfigBundle {
             Base64.NO_WRAP)
     }
 
-    /** Replaces this device's config with the bundle. Throws on a bad code. */
-    fun import(ctx: Context, code: String) {
+    /**
+     * Replaces this device's config with the bundle. Throws on a bad code.
+     * [exact] also deletes data files the bundle doesn't have, so nothing of the
+     * old setup is left. [beforeApply] runs once the code is known to be good,
+     * just before the first change.
+     */
+    fun import(ctx: Context, code: String, exact: Boolean = false, beforeApply: () -> Unit = {}) {
         val trimmed = code.trim()
         val payload = trimmed.removePrefix(MAGIC)
         if (payload == trimmed) // no prefix found
@@ -100,16 +107,37 @@ object ConfigBundle {
             }
         }
 
+        // Export skips files that don't exist yet. Keeping ours next to the bundle's chore log
+        // would count the same stars twice.
+        for (name in Rewards.FILES)
+            if (parsedFiles.none { it.first == name }) parsedFiles.add(name to "[]")
+
+        beforeApply()
         // Apply (validated): replace config prefs wholesale, then data files.
-        val editor = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear()
-        for ((k, t, v) in parsedPrefs) when (t) {
-            "b" -> editor.putBoolean(k, v as Boolean)
-            "i" -> editor.putInt(k, v as Int)
-            "l" -> editor.putLong(k, v as Long)
-            "f" -> editor.putFloat(k, (v as Double).toFloat())
-            else -> editor.putString(k, v as String)
+        // Pairing and the backup setup belong to this device, so an import leaves them alone.
+        val mine = Pairing.PREFS + Backup.PREFS
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        synchronized(Pairing) { // a phone pairing right now must not be lost
+            val own = prefs.all.filterKeys { it in mine }
+            val editor = prefs.edit().clear()
+            for ((k, v) in own) when (v) {
+                is Boolean -> editor.putBoolean(k, v)
+                is Long -> editor.putLong(k, v)
+                is String -> editor.putString(k, v)
+            }
+            for ((k, t, v) in parsedPrefs) if (k !in mine) when (t) {
+                "b" -> editor.putBoolean(k, v as Boolean)
+                "i" -> editor.putInt(k, v as Int)
+                "l" -> editor.putLong(k, v as Long)
+                "f" -> editor.putFloat(k, (v as Double).toFloat())
+                else -> editor.putString(k, v as String)
+            }
+            if (!editor.commit()) throw IOException("couldn't save the settings")
         }
-        editor.commit()
         for ((name, text) in parsedFiles) Data.writeRaw(ctx, name, text)
+        if (exact) for (name in DATA_FILES - parsedFiles.map { it.first }.toSet()) {
+            val f = File(ctx.filesDir, name)
+            if (f.exists() && !f.delete()) throw IOException("couldn't remove $name")
+        }
     }
 }

@@ -8,7 +8,9 @@ import android.content.IntentFilter
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.util.Log
 import java.util.concurrent.CopyOnWriteArraySet
+import kotlin.concurrent.thread
 
 /**
  * Process-wide state: one ConfigStore/SyncManager/ConfigServer shared by all
@@ -29,6 +31,10 @@ class App : Application() {
     lateinit var store: ConfigStore
     lateinit var sync: SyncManager
     private var server: ConfigServer? = null
+    private var secureServer: ConfigServer? = null
+    /** Where the phone page is also served over https, or 0 if it isn't. */
+    @Volatile var securePort = 0
+        private set
     private val main = Handler(Looper.getMainLooper())
     private val configListeners = CopyOnWriteArraySet<() -> Unit>()
 
@@ -48,6 +54,7 @@ class App : Application() {
         store = ConfigStore(this)
         sync = SyncManager(this, store)
         server = ConfigServer(this, store) { notifyConfigChanged() }
+        startSecureServer()
         try {
             server?.start(fi.iki.elonen.NanoHTTPD.SOCKET_READ_TIMEOUT, true)
         } catch (_: Exception) {
@@ -63,7 +70,23 @@ class App : Application() {
             addAction(Intent.ACTION_SCREEN_OFF)
         })
         if (Screensaver.isEnabled(this)) KeepAliveService.start(this)
+        EventAlarm.init(this)
+        Backup.schedule(this)
+        Timers.arm(this)
         FamilySync.applyRole(this) // hub advertises / spoke discovers + polls
+    }
+
+    /** Browsers only let https pages use the microphone. Making the certificate is slow, so off the main thread. */
+    private fun startSecureServer() = thread {
+        try {
+            val s = ConfigServer(this, store, SecureAddress.PORT) { notifyConfigChanged() }
+            s.makeSecure(SecureAddress.sockets(), null)
+            s.start(fi.iki.elonen.NanoHTTPD.SOCKET_READ_TIMEOUT, true)
+            secureServer = s
+            securePort = SecureAddress.PORT
+        } catch (e: Exception) {
+            Log.w("PortalHub", "no secure address, so phones can't use their mic", e)
+        }
     }
 
     fun addConfigListener(l: () -> Unit) = configListeners.add(l)
@@ -86,8 +109,17 @@ class App : Application() {
     private val dataListeners = CopyOnWriteArraySet<() -> Unit>()
     fun addDataListener(l: () -> Unit) = dataListeners.add(l)
     fun removeDataListener(l: () -> Unit) = dataListeners.remove(l)
+    private val dataChanged = Runnable {
+        dataListeners.forEach { it() }
+        Stickers.note(this) // brings today's history up to date first
+        EventAlarm.arm(this) // chores and routines can ring too
+        Timers.arm(this)
+    }
+
+    /** Changes that arrive faster than the board can redraw share one refresh, or it would freeze. */
     fun notifyDataChanged() {
-        main.post { dataListeners.forEach { it() } }
+        main.removeCallbacks(dataChanged)
+        main.post(dataChanged)
     }
 
     private fun onDreamEvent(action: String) {
@@ -121,7 +153,7 @@ class App : Application() {
         }
     }
 
-    private fun wake(reason: String) {
+    fun wake(reason: String) {
         @Suppress("DEPRECATION")
         getSystemService(PowerManager::class.java)?.newWakeLock(
             PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,

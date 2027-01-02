@@ -22,17 +22,20 @@ object Palette {
      */
     var dark = false
 
+    /** Whether the board has the kids' home screen, which swaps the coral and paper for purple. Set with [dark]. */
+    var kids = false
+
     // light value ... dark value. Never pure #000/#FFF (harsh on this panel).
-    val BG get() = pick(0xFFF4F1EA, 0xFF12141A)          // background
+    val BG get() = if (kids && !dark) -1 else pick(0xFFF4F1EA, 0xFF12141A)          // background
     val CARD get() = pick(0xFFFFFFFF, 0xFF1E2229)        // cards
     val CARD_SOFT get() = pick(0xFFFDFCF9, 0xFF242A33)   // inner fills
-    val TODAY_CARD get() = pick(0xFFFFF9F2, 0xFF2A2119)  // "today" tint
+    val TODAY_CARD get() = if (kids) pick(0xFFF1EDFC, 0xFF2A2540) else pick(0xFFFFF9F2, 0xFF2A2119)  // "today" tint
     val OUT_CARD get() = pick(0xFFF8F5EE, 0xFF181B21)    // outside-month cells
-    val PILL get() = pick(0xFFEAE6DC, 0xFF2A2F38)        // neutral button pills
+    val PILL get() = if (kids) pick(0xFFEFEBF7, 0xFF2A2F38) else pick(0xFFEAE6DC, 0xFF2A2F38)        // neutral button pills
     val INK get() = pick(0xFF333A45, 0xFFEDEFF2)         // primary text
     val MUTED get() = pick(0xFF737983, 0xFF9AA0AA)       // secondary text
     val FAINT get() = pick(0xFFA3A8B0, 0xFF6B7079)       // tertiary text
-    val ACCENT = 0xFFF0584C.toInt()                      // coral — same on both
+    val ACCENT get() = if (kids) pick(0xFF5B3FC4, 0xFF8467E0) else 0xFFF0584C.toInt() // coral — same on both
     val LINE get() = pick(0xFFECE8DF, 0xFF2A2E36)        // hairlines
     val FIELD get() = pick(0xFFFBFAF6, 0xFF20242B)       // input fill
     val FIELD_STROKE get() = pick(0xFFDDD8CC, 0xFF333842)
