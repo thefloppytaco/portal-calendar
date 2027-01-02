@@ -20,7 +20,7 @@ object ConfigBundle {
     private const val PREFS = "config"
 
     // Prefs that are caches/short-lived — re-derived on the target device.
-    private val SKIP_PREFS = setOf("g_access", "g_token_exp")
+    private val SKIP_PREFS = setOf("g_access", "g_token_exp", "event_alarm_last")
 
     private val DATA_FILES = listOf(
         "members.json", "lists.json", "chores.json", "chore_done.json",

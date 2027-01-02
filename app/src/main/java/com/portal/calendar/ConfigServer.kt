@@ -238,6 +238,7 @@ class ConfigServer(
             ConfigBundle.import(ctx, readBody(s))
             App.instance.notifyDataChanged() // refresh chores/lists/meals tabs
             onConfigChanged() // rebuilds the board (layout/feeds/creds all may differ)
+            App.instance.onMain { EventAlarm.init(ctx) } // the backup may have the alarm on
             json("{\"ok\":true}")
         }
         s.uri == "/api/layout" && s.method == Method.GET ->
@@ -298,6 +299,22 @@ class ConfigServer(
         s.uri == "/api/effects" && s.method == Method.POST -> {
             store.setChoreEffects(org.json.JSONObject(readBody(s)).getBoolean("enabled"))
             json("{\"enabled\":${store.choreEffects()}}")
+        }
+        s.uri == "/api/eventalarm" && s.method == Method.GET ->
+            json(EventAlarm.statusJson(ctx))
+        s.uri == "/api/eventalarm" && s.method == Method.POST -> {
+            val o = org.json.JSONObject(readBody(s))
+            if (o.has("enabled")) EventAlarm.setEnabled(ctx, o.getBoolean("enabled"))
+            o.optJSONObject("settings")?.let {
+                EventAlarmSettings.update(ctx, it)
+                App.instance.onMain { EventAlarm.arm(ctx) }
+            }
+            when (o.optString("action")) {
+                "test" -> EventAlarmService.test(ctx)
+                "stop" -> EventAlarmService.stop(ctx)
+                "permission" -> EventAlarm.openPermission(ctx)
+            }
+            json(EventAlarm.statusJson(ctx))
         }
         s.uri == "/api/screensaver" && s.method == Method.GET ->
             json(Screensaver.statusJson(ctx))

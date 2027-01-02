@@ -44,6 +44,7 @@
     padding: 12px 16px; background: #f0584c; color: #fff; font-weight: 600;
   }
   button.ghost { background: #eae6dc; color: #333a45; }
+  #routineBox .cal-url { display: block; word-break: normal; }
   button.del, button.edit { background: none; color: #f0584c; font-size: 22px; padding: 4px 8px; flex: none; }
   input[type=text], input[type=url], input[type=password], input[type=date], input[type=time],
   input[type=number], select, textarea {
@@ -62,6 +63,16 @@
   .btnrow button { flex: 1; }
   .msgline { min-height: 22px; font-size: 14px; margin-top: 10px; }
   .msgline.ok { color: #2e9e4f; } .msgline.err { color: #d63b2f; }
+
+  .alarmrow { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 15px; color: #333a45; }
+  .alarmrow input { width: 20px; height: 20px; flex: none; margin: 0; }
+  .alarmnote { font-size: 13px; color: #737983; margin: 0 0 10px 30px; }
+  .alarmdays { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px 30px; }
+  .alarmdays button { padding: 8px 10px; font-size: 14px; }
+  .alarmtimes { display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px 8px; align-items: center; margin: 0 0 10px 30px; font-size: 13px; color: #737983; }
+  .alarmtimes input, .choretimes input { width: 100%; min-width: 0; margin: 0; padding: 6px; font-size: 14px; }
+  .choretimes { display: flex; gap: 10px; margin-top: 6px; font-size: 12px; color: #737983; }
+  .choretimes label { flex: 1; min-width: 0; max-width: 130px; margin: 0; font-size: 12px; }
 
   /* ----- setup wizard ----- */
   #wizard {
@@ -130,13 +141,15 @@
       <strong style="font-size:14px;">Add a chore</strong>
       <div id="choreBank" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"></div>
       <div class="row2" style="margin-top:8px;">
-        <select id="chIcon" style="margin:0;flex:none;width:84px;">
+        <select id="chIcon" aria-label="Icon" onchange="ownIcon(this)" style="margin:0;flex:none;width:84px;">
           <option>⭐</option><option>🛏️</option><option>🦷</option><option>🧹</option>
           <option>🐕</option><option>📚</option><option>🍽️</option><option>🧺</option>
           <option>🚿</option><option>⚽</option><option>🎒</option><option>🗑️</option>
+          <option value="">Your own…</option>
         </select>
         <input type="text" id="chTitle" placeholder="e.g. Make your bed" autocomplete="off" style="margin:0;">
       </div>
+      <input type="text" id="chIconOwn" aria-label="Your own emoji" placeholder="Type or paste any emoji" autocomplete="off" style="display:none;margin:8px 0 0;" oninput="takeIcon('chIcon', this)">
       <div id="chMembers" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;"></div>
       <div class="row2">
         <select id="chMode" style="margin:0;" onchange="renderChoreSchedule()">
@@ -156,23 +169,27 @@
     <div style="font-size:13px;color:#737983;margin:6px 0 10px;">Get-ready checklists for the kids — pack homework, lunch, brush teeth. They tick each one off on the board; everything resets the next morning. No stars, just a tidy list. Turn the board tab on under <strong>Settings → Board tabs</strong>.</div>
     <div id="routineBox" style="margin-top:8px;"></div>
     <div style="border-top:1px solid #efece4;margin-top:14px;padding-top:12px;">
-      <strong style="font-size:14px;">Add an item</strong>
+      <strong id="rtForm" style="font-size:14px;scroll-margin-top:16px;">Add an item</strong>
       <div id="routineBank" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"></div>
       <div class="row2" style="margin-top:8px;">
-        <select id="rtIcon" style="margin:0;flex:none;width:84px;">
+        <select id="rtIcon" aria-label="Icon" onchange="ownIcon(this)" style="margin:0;flex:none;width:84px;">
           <option>✅</option><option>🎒</option><option>📚</option><option>🥪</option>
           <option>💧</option><option>👟</option><option>🧥</option><option>🦷</option>
           <option>🛏️</option><option>👕</option><option>🍎</option><option>🌙</option>
+          <option value="">Your own…</option>
         </select>
         <input type="text" id="rtTitle" placeholder="e.g. Pack homework" autocomplete="off" style="margin:0;">
       </div>
+      <input type="text" id="rtIconOwn" aria-label="Your own emoji" placeholder="Type or paste any emoji" autocomplete="off" style="display:none;margin:8px 0 0;" oninput="takeIcon('rtIcon', this)">
       <div id="rtMembers" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;"></div>
+      <div id="rtShare" style="display:none;font-size:13px;color:#737983;margin:6px 0;">Anyone else you pick gets this too. If they already have it, theirs is updated.</div>
       <div class="row2">
         <label style="flex:none;">When</label>
-        <select id="rtSection" style="margin:0;">
+        <select id="rtSection" style="margin:0;" onchange="renderRoutineSchedule()">
           <option value="morning">☀️ Morning</option>
           <option value="afternoon">🌤️ Afternoon</option>
           <option value="evening">🌙 Evening</option>
+          <option value="fixed">🕒 Fixed time</option>
           <option value="anytime">🔁 Anytime</option>
         </select>
         <select id="rtMode" style="margin:0;" onchange="renderRoutineSchedule()">
@@ -180,9 +197,17 @@
           <option value="once">One time</option>
         </select>
       </div>
+      <div id="rtTimes" style="display:none;">
+        <div class="row2">
+          <label style="flex:none;">From</label><input type="time" id="rtStart" aria-label="Start time" style="margin:0;">
+          <label style="flex:none;">to</label><input type="time" id="rtEnd" aria-label="End time" style="margin:0;">
+        </div>
+        <div style="font-size:13px;color:#737983;margin:6px 0;">Rings at the start time, if routine alarms are on.</div>
+      </div>
       <div id="rtDays" style="display:flex;gap:6px;margin:6px 0 12px;"></div>
       <input type="date" id="rtDate" style="display:none;">
-      <button style="width:100%;" onclick="addRoutine()">Add item</button>
+      <button id="rtSave" style="width:100%;" onclick="saveRoutine()">Add item</button>
+      <button id="rtCancel" class="ghost" style="width:100%;margin-top:8px;display:none;" onclick="endRoutineEdit()">Cancel</button>
     </div>
     <div id="routineMsg" class="msgline"></div>
   </div>
@@ -383,6 +408,52 @@
     </div>
     <div id="syncHubBox" style="display:none;font-size:13px;color:#737983;margin-top:8px;"></div>
     <div id="syncMsg" class="msgline"></div>
+  </div>
+
+  <div class="card" data-tab="settings">
+    <strong>Event alarm</strong>
+    <label style="display:flex;align-items:center;gap:10px;margin-top:10px;font-size:15px;color:#333a45;">
+      <input type="checkbox" id="alarmToggle" onchange="postAlarm({enabled: this.checked})" style="width:22px;height:22px;flex:none;">
+      Sound an alarm when something is due
+    </label>
+    <div style="color:#8b949e;font-size:13px;margin-top:8px;">Rings when a calendar event starts, until someone taps Stop on the Portal or here. All-day events stay quiet. Applies to this Portal only.</div>
+    <div id="alarmOpts" style="display:none;font-size:15px;color:#333a45;margin-top:14px;">
+      <label style="display:flex;align-items:center;gap:10px;">Stop by itself after
+        <select id="alarmMax" onchange="setAlarm({maxMinutes: +this.value})" style="margin:0;width:auto;">
+          <option value="1">1 minute</option><option value="5">5 minutes</option>
+          <option value="10">10 minutes</option><option value="30">30 minutes</option>
+          <option value="0">Never</option>
+        </select>
+      </label>
+      <div style="font-weight:600;margin:16px 0 8px;">Calendars</div>
+      <div id="alarmCals"></div>
+      <div style="font-weight:600;margin:16px 0 8px;">Chores and routines</div>
+      <div class="alarmnote" style="margin-left:0;">Ring when it's time to start, when it should be done, or both: fill in the times you want and clear the rest. Anything already ticked off stays quiet.</div>
+      <label class="alarmrow"><input type="checkbox" id="alarmChores" onchange="setAlarm({chores: this.checked})"> Chores</label>
+      <div id="alarmChoresNote" class="alarmnote"></div>
+      <label class="alarmrow"><input type="checkbox" id="alarmRoutines" onchange="setAlarm({routines: this.checked})"> Routines</label>
+      <div id="alarmRoutineTimes">
+        <div id="alarmDays" class="alarmdays" role="group" aria-label="Day the times are for"></div>
+        <div id="alarmTimes" class="alarmtimes"></div>
+        <div id="alarmDayNote" class="alarmnote"></div>
+      </div>
+      <div id="alarmRoutinesNote" class="alarmnote"></div>
+      <div id="alarmWho">
+        <div style="font-weight:600;margin:16px 0 8px;">Whose chores and routines</div>
+        <div id="alarmMembers"></div>
+        <div class="alarmnote" style="margin-left:0;">Those assigned to anyone always ring.</div>
+      </div>
+    </div>
+    <div id="alarmNext" style="font-size:14px;color:#4d535e;margin:8px 0;"></div>
+    <div id="alarmPerm" style="display:none;font-size:13px;color:#4d535e;margin:8px 0;">
+      <strong>One more step:</strong> so the Stop button can appear while another app or the screensaver is showing, let PortalHub display over other apps.
+      <button class="ghost" style="width:100%;margin-top:8px;" onclick="postAlarm({action:'permission'})">Open that setting on the Portal</button>
+    </div>
+    <div class="row2">
+      <button class="ghost" onclick="postAlarm({action:'test'})">Test alarm</button>
+      <button class="ghost" onclick="postAlarm({action:'stop'})">Stop alarm</button>
+    </div>
+    <div id="alarmMsg" class="msgline"></div>
   </div>
 
   <div class="card" data-tab="settings">
@@ -898,6 +969,86 @@ async function toggleEffects(){
   } catch(e){ t.checked = !t.checked; msg(e.message, false); }
 }
 
+// Browsers save a time after each typed digit; redrawing the field then would cut the typing short.
+function typingTime(boxId){
+  const a = document.activeElement;
+  return !!a && a.type === 'time' && document.getElementById(boxId).contains(a);
+}
+
+function applyAlarm(st){
+  document.getElementById('alarmToggle').checked = st.enabled;
+  document.getElementById('alarmPerm').style.display = st.enabled && st.needsPermission ? 'block' : 'none';
+  document.getElementById('alarmOpts').style.display = st.enabled ? 'block' : 'none';
+  const s = st.settings, el = id => document.getElementById(id);
+  el('alarmMax').value = String(s.maxMinutes);
+  const boxes = (list, key) => list.map(x =>
+    `<label class="alarmrow"><input type="checkbox" data-${key}="${esc(x.id)}" ${x.on ? 'checked' : ''}
+      onchange="setAlarmOff('${key}')"> ${esc(x.name)}</label>`).join('');
+  el('alarmCals').innerHTML = boxes(s.calendars, 'cal') || '<div class="alarmnote" style="margin-left:0;">No calendars yet.</div>';
+  el('alarmMembers').innerHTML = boxes(s.members, 'who');
+  el('alarmChores').checked = s.chores;
+  el('alarmRoutines').checked = s.routines;
+  el('alarmChoresNote').textContent = s.choresTab ? 'Set the times under each chore in the Chores tab.' : 'The Chores tab is off, so these stay quiet.';
+  el('alarmRoutinesNote').textContent = s.routinesTab ? '' : 'The Routines tab is off, so these stay quiet.';
+  el('alarmRoutineTimes').style.display = s.routines ? 'block' : 'none';
+  alarmTimes = s;
+  if (!typingTime('alarmTimes')) drawAlarmTimes();
+  el('alarmWho').style.display = (s.chores || s.routines) && s.members.length ? 'block' : 'none';
+  document.getElementById('alarmNext').textContent = !st.enabled ? '' :
+    st.nextAt ? 'Next: ' + st.nextTitle + ' — ' + new Date(st.nextAt).toLocaleString([],
+      {weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}) :
+    'Nothing coming up.';
+}
+
+async function loadAlarm(){
+  try { applyAlarm(await (await fetch('/api/eventalarm')).json()); }
+  catch(e){ /* page still usable without it */ }
+}
+
+// Routine times: one set for every day, and any weekday can have its own (1 is Sunday).
+let alarmTimes = null, alarmDay = 0;
+const dayWord = (d, weekday) => new Date(2023, 0, d).toLocaleDateString([], {weekday}); // 1 January 2023 was a Sunday
+function drawAlarmTimes(){
+  const el = id => document.getElementById(id), own = alarmTimes.byDay[alarmDay] || {};
+  el('alarmDays').innerHTML = [0, 2, 3, 4, 5, 6, 7, 1].map(d => {
+    const mine = d && alarmTimes.byDay[d];
+    return `<button class="${d === alarmDay ? '' : 'ghost'}" aria-pressed="${d === alarmDay}" onclick="pickAlarmDay(${d})"
+      ${mine ? `aria-label="${dayWord(d, 'long')}, has its own times"` : ''}>${d ? dayWord(d, 'short') : 'Every day'}${mine ? ' •' : ''}</button>`; }).join('');
+  el('alarmTimes').innerHTML = '<span></span><span>Start</span><span>Done by</span>' +
+    ['morning', 'afternoon', 'evening'].map(p => `<span>${p[0].toUpperCase() + p.slice(1)}</span>` +
+      ['Start', 'End'].map(e => `<input type="time" value="${esc(own[p + e] ?? alarmTimes[p + e])}" aria-label="${p} ${e === 'Start' ? 'start' : 'done by'}"
+        onchange="setAlarmTime(${alarmDay}, '${p + e}', this.value)">`).join('')).join('');
+  const day = alarmDay && dayWord(alarmDay, 'long');
+  el('alarmDayNote').innerHTML = !alarmDay ? 'Pick a day to give it different times. Days with their own have a dot. Fixed-time routines ring at their own start.'
+    : alarmTimes.byDay[alarmDay] ? `${day} has its own times. Clear one for no alarm. <button class="ghost" style="padding:6px 12px;margin-top:6px;" onclick="setAlarm({byDay: {${alarmDay}: null}})">Use every day’s times</button>`
+    : `${day} uses every day’s times. Change one here and only ${day} changes.`;
+}
+function pickAlarmDay(d){ alarmDay = d; drawAlarmTimes(); document.querySelector('#alarmDays [aria-pressed=true]').focus(); }
+function setAlarmTime(d, key, time){ setAlarm(d ? {byDay: {[d]: {[key]: time}}} : {[key]: time}); }
+function setAlarm(settings){
+  // Arming happens just after the reply, so read "Next" again a moment later.
+  postAlarm({settings}).then(() => setTimeout(loadAlarm, 500));
+}
+
+function setAlarmOff(key){
+  const off = [...document.querySelectorAll(`[data-${key}]`)].filter(b => !b.checked).map(b => b.dataset[key]);
+  setAlarm(key === 'cal' ? {offCalendars: off} : {offMembers: off});
+}
+
+async function postAlarm(body){
+  try {
+    const r = await fetch('/api/eventalarm', {method:'POST', body: JSON.stringify(body)});
+    const st = await r.json();
+    if (!r.ok) throw new Error(st.error || 'failed');
+    applyAlarm(st);
+    show('alarmMsg', body.action === 'test' ? 'Alarm sounding on the Portal' :
+      body.action === 'stop' ? 'Alarm stopped' :
+      body.action === 'permission' ? 'Now switch it on, on the Portal' :
+      body.settings ? 'Saved' : st.enabled ? 'Event alarm on' : 'Event alarm off', true);
+    if (body.enabled) setTimeout(loadAlarm, 3000); // the first sync fills in "Next"
+  } catch(e){ show('alarmMsg', e.message, false); loadAlarm(); }
+}
+
 function applySync(st){
   document.querySelectorAll('input[name=syncRole]').forEach(r => r.checked = (r.value === st.role));
   const hub = document.getElementById('syncHub');
@@ -935,6 +1086,9 @@ async function saveSync(){
     msg('Sync settings saved', true);
   } catch(e){ msg(e.message, false); loadSync(); }
 }
+
+// Coming back to this page picks up a permission just granted on the Portal.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) loadAlarm(); });
 
 // While following a hub, refresh discovery/connection status periodically.
 setInterval(() => {
@@ -1284,8 +1438,31 @@ function renderChoreBank(){
     `<button class="ghost" style="padding:8px 12px;font-size:13px;${i < learned.length ? 'border:1px solid #f0584c;' : ''}"
              onclick="pickBank('${icon}', ${JSON.stringify(title)})">${icon} ${esc(title)}</button>`).join('');
 }
+const EMOJI = /\p{RI}\p{RI}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}[\p{EMod}\uFE0F\u{E0020}-\u{E007F}]*(\u200D\p{Extended_Pictographic}[\p{EMod}\uFE0F]*)*/u;
+/** Adds icons to a list that doesn't offer them, above "Your own…". */
+function offerIcons(list, icons){
+  const s = document.getElementById(list);
+  for (const icon of icons) if (icon && ![...s.options].some(o => o.value === icon)) s.add(new Option(icon), s.options.length - 1);
+}
+function setIcon(list, icon){
+  const s = document.getElementById(list);
+  offerIcons(list, [icon]);
+  s.value = icon;
+  ownIcon(s);
+}
+/** Shows the box for an emoji of your own while that's what is picked. */
+function ownIcon(s){
+  const own = document.getElementById(s.id + 'Own');
+  own.style.display = s.value ? 'none' : '';
+  own.value = '';
+  if (!s.value) own.focus();
+}
+function takeIcon(list, own){
+  const emoji = own.value.match(EMOJI);
+  if (emoji) setIcon(list, emoji[0]);
+}
 function pickBank(icon, title){
-  document.getElementById('chIcon').value = icon;
+  setIcon('chIcon', icon);
   document.getElementById('chTitle').value = title;
 }
 
@@ -1317,6 +1494,7 @@ function memberName(id){
 
 function renderChores(){
   const st = choreStatus;
+  offerIcons('chIcon', st.chores.map(c => c.icon));
   // Star tally with editable weekly goals
   document.getElementById('starBox').innerHTML = (st.members || []).map(m => {
     const stars = st.stars[m.id] || 0;
@@ -1338,7 +1516,7 @@ function renderChores(){
 
   // Chore list
   const dayNames = ['','Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-  document.getElementById('choreBox').innerHTML = (st.chores || []).map(c => {
+  if (!typingTime('choreBox')) document.getElementById('choreBox').innerHTML = (st.chores || []).map(c => {
     const days = c.oneTime ? ('One time · ' + (c.date || ''))
       : (c.days || []).length === 7 ? 'Every day'
       : (c.days || []).map(d => dayNames[d]).join(' ');
@@ -1347,6 +1525,11 @@ function renderChores(){
       <div class="grow">
         <div class="cal-name">${esc(c.title)}</div>
         <div class="cal-url">${esc(memberName(c.memberId))} · ${esc(days)}</div>
+        <div class="choretimes" title="Alarm times. Turn on chore alarms in Settings.">
+          ${[['Start', 'Start'], ['End', 'Done by']].map(([edge, label]) => `<label>${label}
+            <input type="time" value="${esc(c['alarm' + edge] || '')}"
+              onchange="choreAct({action:'setAlarm',choreId:'${esc(c.id)}',edge:'${edge}',time:this.value})"></label>`).join('')}
+        </div>
       </div>
       <button class="del" onclick="choreAct({action:'deleteChore',choreId:'${esc(c.id)}'})">✕</button>
     </div>`;
@@ -1411,12 +1594,15 @@ function addChore(){
 let routineStatus = null;
 let routineDays = [2,3,4,5,6]; // default school days
 let routineSelMembers = [];
+let routineEditId = null; // the item in the form, or null when adding
 const ROUTINE_BANK = [
   ['🎒','Pack the backpack'],['📚','Pack homework'],['🥪','Pack lunch'],
   ['💧','Fill water bottle'],['👟','Shoes on'],['🧥','Grab a coat'],
   ['🦷','Brush teeth'],['🛏️','Make the bed'],['👕','Get dressed'],
   ['🍎','Eat breakfast'],['📱','Charge devices'],['🌙','Pajamas on']];
-const SECTION_ICON = {morning:'☀️', afternoon:'🌤️', evening:'🌙', anytime:'🔁'};
+const SECTION_ICON = {morning:'☀️', afternoon:'🌤️', evening:'🌙', fixed:'🕒', anytime:'🔁'};
+const clock = t => new Date('2000-01-01T' + t).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+const routineTime = c => c.section === 'fixed' ? clock(c.start) + ' – ' + clock(c.end) : '';
 
 function renderRoutineBank(){
   document.getElementById('routineBank').innerHTML = ROUTINE_BANK.map(([icon, title]) =>
@@ -1424,12 +1610,13 @@ function renderRoutineBank(){
              onclick="pickRoutineBank('${icon}', ${JSON.stringify(title)})">${icon} ${esc(title)}</button>`).join('');
 }
 function pickRoutineBank(icon, title){
-  document.getElementById('rtIcon').value = icon;
+  setIcon('rtIcon', icon);
   document.getElementById('rtTitle').value = title;
 }
 
 function renderRoutineSchedule(){
   const once = document.getElementById('rtMode').value === 'once';
+  document.getElementById('rtTimes').style.display = document.getElementById('rtSection').value === 'fixed' ? '' : 'none';
   document.getElementById('rtDays').style.display = once ? 'none' : 'flex';
   const d = document.getElementById('rtDate');
   d.style.display = once ? '' : 'none';
@@ -1456,6 +1643,7 @@ function routineMemberName(id){
 
 function renderRoutines(){
   const st = routineStatus;
+  offerIcons('rtIcon', st.items.map(c => c.icon));
   const dayNames = ['','Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
   document.getElementById('routineBox').innerHTML = (st.items || []).map(c => {
     const days = c.oneTime ? ('One time · ' + (c.date || ''))
@@ -1466,13 +1654,19 @@ function renderRoutines(){
       <span style="font-size:20px;">${esc(c.icon || '✅')}</span>
       <div class="grow">
         <div class="cal-name">${esc(c.title)}</div>
-        <div class="cal-url">${sec} ${esc(routineMemberName(c.memberId))} · ${esc(days)}</div>
+        <div class="cal-url">${sec} ${routineTime(c) ? esc(routineTime(c)) + ' · ' : ''}${esc(routineMemberName(c.memberId))} · ${esc(days)}</div>
       </div>
-      <button class="del" onclick="routineAct({action:'deleteItem',itemId:'${esc(c.id)}'})">✕</button>
+      <button class="edit" onclick="editRoutine('${esc(c.id)}')" aria-label="Edit ${esc(c.title)}">✎</button>
+      <button class="del" onclick="deleteRoutine('${esc(c.id)}')" aria-label="Remove ${esc(c.title)}">✕</button>
     </div>`;
   }).join('') || '<div class="empty">No routine items yet</div>';
 
-  if (!routineSelMembers.length && st.members && st.members.length)
+  const editing = !!routineEditId;
+  document.getElementById('rtForm').textContent = editing ? 'Edit item' : 'Add an item';
+  document.getElementById('routineBank').style.display = editing ? 'none' : 'flex';
+  document.getElementById('rtSave').textContent = editing ? 'Save changes' : 'Add item';
+  for (const id of ['rtCancel', 'rtShare']) document.getElementById(id).style.display = editing ? '' : 'none';
+  if (!editing && !routineSelMembers.length && st.members && st.members.length)
     routineSelMembers = [st.members[0].id];
   document.getElementById('rtMembers').innerHTML = (st.members || []).map(m => {
     const on = routineSelMembers.includes(m.id);
@@ -1501,29 +1695,60 @@ async function routineAct(action){
     const body = await r.json();
     if (!r.ok) throw new Error(body.error || 'failed');
     routineStatus = body; renderRoutines();
+    return true;
   } catch(e){ show('routineMsg', e.message, false); }
 }
 
-function addRoutine(){
-  const title = document.getElementById('rtTitle').value.trim();
+function editRoutine(id){
+  const c = routineStatus.items.find(c => c.id === id), el = x => document.getElementById(x);
+  routineEditId = id;
+  setIcon('rtIcon', c.icon || '✅');
+  el('rtTitle').value = c.title;
+  el('rtSection').value = c.section || 'morning';
+  el('rtStart').value = c.start || ''; el('rtEnd').value = c.end || '';
+  el('rtMode').value = c.oneTime ? 'once' : 'repeat';
+  el('rtDate').value = c.date || '';
+  if (!c.oneTime) routineDays = [...(c.days || [1,2,3,4,5,6,7])];
+  routineSelMembers = c.memberId ? [c.memberId] : [];
+  show('routineMsg', '', true);
+  renderRoutines(); renderRoutineDayChips(); renderRoutineSchedule();
+  el('rtForm').scrollIntoView();
+}
+function endRoutineEdit(){
+  routineEditId = null; routineSelMembers = [];
+  document.getElementById('rtTitle').value = '';
+  show('routineMsg', '', true);
+  renderRoutines();
+}
+function deleteRoutine(id){
+  if (id === routineEditId) endRoutineEdit();
+  routineAct({action:'deleteItem', itemId:id});
+}
+
+/** Adds what's in the form, or saves it over the item being edited. */
+async function saveRoutine(){
+  const val = id => document.getElementById(id).value, title = val('rtTitle').trim(), editing = routineEditId;
   if (!title) return show('routineMsg', 'Give the item a name', false);
-  if (!routineSelMembers.length) return show('routineMsg', 'Pick at least one person', false);
-  const once = document.getElementById('rtMode').value === 'once';
-  const action = {action:'addItem', title,
-    icon: document.getElementById('rtIcon').value,
-    section: document.getElementById('rtSection').value,
-    memberIds: routineSelMembers};
-  if (once) {
+  if (!editing && !routineSelMembers.length) return show('routineMsg', 'Pick at least one person', false);
+  const action = {title, icon: val('rtIcon'), section: val('rtSection')};
+  if (editing) Object.assign(action, {action:'editItem', itemId:editing, memberIds:routineSelMembers});
+  else Object.assign(action, {action:'addItem', memberIds:routineSelMembers});
+  if (action.section === 'fixed') {
+    action.start = val('rtStart'); action.end = val('rtEnd');
+    if (!action.start || !action.end) return show('routineMsg', 'Pick a start and an end time', false);
+    if (action.end <= action.start) return show('routineMsg', 'The end time must be after the start time', false);
+  }
+  if (val('rtMode') === 'once') {
     action.oneTime = true;
-    action.date = document.getElementById('rtDate').value;
+    action.date = val('rtDate');
     if (!action.date) return show('routineMsg', 'Pick a date', false);
   } else {
     if (!routineDays.length) return show('routineMsg', 'Pick at least one day', false);
     action.days = routineDays;
   }
-  routineAct(action);
-  document.getElementById('rtTitle').value = '';
-  show('routineMsg', '✓ Added', true);
+  if (!await routineAct(action)) return;
+  if (editing) endRoutineEdit(); else document.getElementById('rtTitle').value = '';
+  show('routineMsg', editing ? '✓ Saved' : '✓ Added', true);
 }
 
 // ----- meals -----
@@ -2235,7 +2460,7 @@ function showWizard(){
 async function exitWizard(){
   try { await fetch('/api/setup', {method:'POST', body:'{}'}); } catch(e){}
   document.getElementById('wizard').style.display = 'none';
-  load(); loadSaver(); loadEffects(); loadFeatures(); loadSync(); loadWriters(); loadScale(); loadWx(); loadPin();
+  load(); loadSaver(); loadEffects(); loadAlarm(); loadFeatures(); loadSync(); loadWriters(); loadScale(); loadWx(); loadPin();
 }
 
 async function maybeStartWizard(){
@@ -2409,6 +2634,7 @@ async function importConfig(){
 
 loadSaver();
 loadEffects();
+loadAlarm();
 loadFeatures();
 loadSync();
 loadWriters();

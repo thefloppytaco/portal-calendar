@@ -1,6 +1,7 @@
 package com.portal.calendar
 
 import android.content.Context
+import android.text.format.DateFormat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -13,7 +14,8 @@ import java.util.UUID
  * Kids' get-ready checklists ("routines") — the same shape as [Chores] but
  * without the star economy: a routine item is a thing to tick off as part of a
  * daily routine (pack homework, brush teeth, lunchbox in the bag), grouped by a
- * time-of-day [section] (morning / afternoon / evening / anytime) so a column
+ * time-of-day [section] (morning / afternoon / evening / anytime, or "fixed" with
+ * its own start and end as "HH:mm") so a column
  * reads like a real morning list. An item belongs to a member ("" = anyone) and
  * repeats on chosen weekdays (1=Sun … 7=Sat) or is a one-time reminder.
  *
@@ -32,7 +34,33 @@ object Routines {
 
     /** Display order + default icon for the time-of-day sections. */
     val SECTIONS = listOf(
-        "morning" to "☀️", "afternoon" to "🌤️", "evening" to "🌙", "anytime" to "🔁")
+        "morning" to "☀️", "afternoon" to "🌤️", "evening" to "🌙", FIXED to "🕒", "anytime" to "🔁")
+
+    /** The section for items with their own start and end time. */
+    const val FIXED = "fixed"
+
+    fun sectionName(section: String) =
+        if (section == FIXED) "Fixed time" else section.replaceFirstChar { it.uppercase() }
+
+    /** "16:00 – 17:00" the way this Portal writes times; empty unless the item has a fixed time. */
+    fun timeRange(ctx: Context, item: JSONObject): String =
+        if (item.optString("section") != FIXED) ""
+        else clock(ctx, item.optString("start")) + " – " + clock(ctx, item.optString("end"))
+
+    fun clock(ctx: Context, hhmm: String): String {
+        val m = EventAlarmPlan.minutes(hhmm) ?: return ""
+        return DateFormat.getTimeFormat(ctx).format(Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, m / 60); set(Calendar.MINUTE, m % 60)
+        }.time)
+    }
+
+    /** Throws unless both are times and [end] is later the same day. */
+    fun checkRange(start: String, end: String) {
+        val from = EventAlarmPlan.minutes(start)
+        val to = EventAlarmPlan.minutes(end)
+        require(from != null && to != null) { "pick a start and an end time" }
+        require(to > from) { "the end time must be after the start time" }
+    }
 
     private fun dayFmt() = SimpleDateFormat("yyyy-MM-dd", Locale.US)
 
@@ -74,32 +102,21 @@ object Routines {
     fun mutate(ctx: Context, action: JSONObject): String {
         when (action.getString("action")) {
             "addItem" -> {
-                val title = action.getString("title").trim()
-                if (title.isEmpty()) throw IllegalArgumentException("the item needs a name")
                 // One item per assignee — "memberIds" assigns several kids at once.
                 val ids = action.optJSONArray("memberIds")
                 val targets = if (ids != null && ids.length() > 0)
                     (0 until ids.length()).map { ids.optString(it) }
                 else listOf(action.optString("memberId"))
-                val section = action.optString("section")
-                    .takeIf { s -> SECTIONS.any { it.first == s } } ?: "morning"
+                val items = targets.map { item(action, UUID.randomUUID().toString(), it) }
+                Data.mutate(ctx, FILE) { arr -> items.forEach { arr.put(it) } }
+            }
+            "editItem" -> {
+                val ids = action.optJSONArray("memberIds")
+                val people = if (ids != null && ids.length() > 0)
+                    (0 until ids.length()).map { ids.optString(it) }.distinct()
+                else listOf(action.optString("memberId"))
                 Data.mutate(ctx, FILE) { arr ->
-                    for (mid in targets) {
-                        val item = JSONObject()
-                            .put("id", UUID.randomUUID().toString())
-                            .put("title", title)
-                            .put("memberId", mid)
-                            .put("section", section)
-                            .put("icon", action.optString("icon").ifEmpty { "✅" })
-                        if (action.optBoolean("oneTime", false)) {
-                            item.put("oneTime", true)
-                            item.put("date", action.optString("date").ifEmpty { dayFmt().format(Date()) })
-                        } else {
-                            item.put("days", action.optJSONArray("days")
-                                ?: JSONArray(listOf(1, 2, 3, 4, 5, 6, 7)))
-                        }
-                        arr.put(item)
-                    }
+                    edit(arr, action.getString("itemId"), people) { id, who -> item(action, id, who) }
                 }
             }
             "deleteItem" -> {
@@ -133,6 +150,46 @@ object Routines {
         FamilySync.pushIfSpoke(ctx, "routines", action.toString())
         App.instance.notifyDataChanged()
         return statusJson(ctx)
+    }
+
+    /** Changes item [id] for everyone in [people]. Changed items keep their place and id, so today's ticks stay. */
+    private fun edit(arr: JSONArray, id: String, people: List<String>, make: (String, String) -> JSONObject) {
+        val all = (0 until arr.length()).map { arr.getJSONObject(it) }
+        val old = all.firstOrNull { it.optString("id") == id } ?: throw IllegalArgumentException("that item was removed")
+        fun key(c: JSONObject) = listOf(c.optString("title").lowercase(), c.optString("section", "morning"), c.optString("start"))
+        val theirs = all.filter { it !== old && key(it) == key(old) }.associate { it.optString("memberId") to it.getString("id") }
+        for ((who, itemId) in share(id, old.optString("memberId"), people, theirs)) {
+            val at = all.indexOfFirst { it.optString("id") == itemId }
+            if (at >= 0) arr.put(at, make(itemId!!, who)) else arr.put(make(UUID.randomUUID().toString(), who))
+        }
+    }
+
+    /**
+     * The item each of [people] has changed when [owner]'s item [id] is, or null for a new one.
+     * [theirs] is who already has the same item, so nobody ends up with it twice.
+     */
+    internal fun share(id: String, owner: String, people: List<String>, theirs: Map<String, String>): Map<String, String?> {
+        val keeps = if (owner in people) owner else people.first()
+        return people.associateWith { if (it == keeps) id else theirs[it] }
+    }
+
+    /** The item [action] describes; throws if it has no name or a wrong time. */
+    private fun item(action: JSONObject, id: String, memberId: String): JSONObject {
+        val title = action.getString("title").trim()
+        if (title.isEmpty()) throw IllegalArgumentException("the item needs a name")
+        val section = action.optString("section")
+            .takeIf { s -> SECTIONS.any { it.first == s } } ?: "morning"
+        val item = JSONObject().put("id", id).put("title", title).put("memberId", memberId)
+            .put("section", section).put("icon", action.optString("icon").ifEmpty { "✅" })
+        if (section == FIXED) {
+            val start = action.optString("start")
+            val end = action.optString("end")
+            checkRange(start, end)
+            item.put("start", start).put("end", end)
+        }
+        return if (action.optBoolean("oneTime", false))
+            item.put("oneTime", true).put("date", action.optString("date").ifEmpty { dayFmt().format(Date()) })
+        else item.put("days", action.optJSONArray("days") ?: JSONArray(listOf(1, 2, 3, 4, 5, 6, 7)))
     }
 
     /** Due on a given yyyy-MM-dd date (+ its Calendar.DAY_OF_WEEK). */
