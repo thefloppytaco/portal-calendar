@@ -65,6 +65,16 @@ internal abstract class KidsView(protected val ctx: Context) {
         }, FrameLayout.LayoutParams(MATCH, MATCH))
     }
 
+    /** Fills [box] with [views], [across] to a row. */
+    protected fun tile(box: LinearLayout, views: List<View>, across: Int, gap: Int = 14) {
+        views.chunked(across).forEachIndexed { r, group ->
+            box.addView(LinearLayout(ctx).apply {
+                group.forEachIndexed { i, v -> addView(v, lp(0, MATCH, 1f, left = if (i > 0) gap else 0)) }
+                if (group.size < across) addView(View(ctx), lp(0, MATCH, (across - group.size).toFloat(), left = gap))
+            }, lp(MATCH, 0, 1f, top = if (r > 0) gap else 0))
+        }
+    }
+
     /** Covers the screen and closes when tapped. */
     protected fun scrim(onTap: () -> Unit) = FrameLayout(ctx).apply {
         setBackgroundColor(0x99231942.toInt())

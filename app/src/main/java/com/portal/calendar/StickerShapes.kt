@@ -77,5 +77,8 @@ internal object KidsIcons {
     const val MIC = "M12 3 L12 3 C13.7 3 15 4.3 15 6 L15 11 C15 12.7 13.7 14 12 14 L12 14 C10.3 14 9 12.7 9 11 L9 6 C9 4.3 10.3 3 12 3 Z M5 11 C5 14.9 8.1 18 12 18 C15.9 18 19 14.9 19 11 M12 18 L12 21"
     const val PLUS = "M12 5 L12 19 M5 12 L19 12"
     const val ROUTINE = "M4 7 L6 9 L9 5 M4 17 L6 19 L9 15 M13 7 L20 7 M13 17 L20 17"
+    const val BACK = "M15 5 L8 12 L15 19"
+    const val FORWARD = "M9 5 L16 12 L9 19"
+    const val MORE = "M5 12 L5 12 M12 12 L12 12 M19 12 L19 12"
     const val CLOSE = "M6 6 L18 18 M18 6 L6 18"
 }

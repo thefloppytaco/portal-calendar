@@ -75,6 +75,8 @@ other in step over Wi-Fi — no account, no cloud.
   tap, and the clock, weather, next event and dinner along the top. Pick it under **Home
   screen** in Settings, on the board or the page; it can also show just chores, routines,
   lists or the calendar.
+  The calendar (by day, week or month), chores, routines, lists, meals and settings open in the
+  same style. By day, an event sits with the person its title mentions or its calendar is named after.
 - **Points, stickers and gems** — on the kids' home, a routine is worth 10 points, a chore 20,
   and finishing a part of the day 20 more. Points never go down when stars are spent. They
   earn bronze, silver, gold and platinum stickers over about six months, and now and then a

@@ -162,6 +162,8 @@ class BoardController(private val baseCtx: Context) {
     // Declared above the init block, or it would reset them after building the screen.
     /** The home screen for kids, or null on the classic board. Its screens open around the same tabs. */
     private var kids: KidsHome? = null
+    /** The kids' screen for each tab, in place of the classic ones. Empty on the classic board. */
+    private var kidsPages = emptyList<KidsPage>()
     private var bookOverlay: StickerBookOverlay? = null
     private var cheerOverlay: StickerCheer? = null
     private val addMenu by lazy { ChoicePopup(ctx) }
@@ -253,13 +255,7 @@ class BoardController(private val baseCtx: Context) {
         bookOverlay?.refresh()
         kids?.tick()
         if (atHome) kids?.render() // before the tabs, which are hidden now
-        when (currentTab) {
-            0 -> renderCalendar() // weather in week headers
-            1 -> choresTab.render()
-            2 -> listsTab.render()
-            3 -> mealsTab.render()
-            4 -> routinesTab.render()
-        }
+        renderTab(currentTab) // the calendar too: weather in week headers
         refreshFocusables()
     }
 
@@ -578,7 +574,7 @@ class BoardController(private val baseCtx: Context) {
     // ----------------------------------------------------------- kids' home
 
     private fun buildKidsHome(box: LinearLayout) {
-        val home = KidsHome(ctx, store, isPortrait(), object : KidsHome.Host {
+        val host = object : KidsHome.Host {
             override val events get() = this@BoardController.events
             override val canExit get() = onExit != null
             override fun asKid(memberId: String, action: () -> Unit) = askKid(memberId, action)
@@ -591,8 +587,20 @@ class BoardController(private val baseCtx: Context) {
             override fun exit() { onExit?.invoke() }
             override fun cheer(member: Member, win: StickerBook.Win, score: StickerBook.Score) { cheerOverlay?.show(member, win, score) }
             override fun sparkle(at: View) = celebrateAt(at, false)
-        })
+            override fun remove(title: String, what: String, action: () -> Unit) =
+                requirePin { confirm(title, what, "Remove") { runCatching(action) } }
+            override fun choose(title: String, choices: List<Pair<String, () -> Unit>>) = addMenu.show(title, choices)
+            override fun read(title: String, body: String) = showText(title, body)
+            override fun addChore() = requirePin { showChoreOverlay() }
+            override fun addRoutine() = requirePin { showRoutineOverlay() }
+            override fun planMeals() = requirePin { showMealAiOverlay() }
+        }
+        val home = KidsHome(ctx, store, isPortrait(), host)
         kids = home
+        fun panels(only: String) = KidsPanels(ctx, store, isPortrait(), host, only)
+        // In the order of the board's tabs.
+        kidsPages = listOf(KidsCalendar(ctx, store, isPortrait(), host), panels("chores"), panels("lists"),
+            KidsMeals(ctx, store, isPortrait(), host), panels("routines"))
         box.orientation = LinearLayout.VERTICAL
         box.setBackgroundColor(KidsStyle.PAGE)
         box.setPadding(dp(20), dp(16), dp(20), dp(10))
@@ -604,7 +612,7 @@ class BoardController(private val baseCtx: Context) {
         box.addView(FrameLayout(ctx).apply {
             tabArea = buildMainArea()
             addView(tabArea, FrameLayout.LayoutParams(MATCH, MATCH))
-            addView(home.panels, FrameLayout.LayoutParams(MATCH, MATCH))
+            addView(home.panels.view, FrameLayout.LayoutParams(MATCH, MATCH))
         }, LinearLayout.LayoutParams(MATCH, 0, 1f))
         box.addView(home.footer, lpMatchWrap(top = dp(10)))
     }
@@ -622,14 +630,20 @@ class BoardController(private val baseCtx: Context) {
         val k = kids ?: return
         if (!::tabArea.isInitialized) return // still being built
         val panels = atHome && store.home() != "calendar"
-        k.panels.visibility = if (panels) View.VISIBLE else View.GONE
+        k.panels.view.visibility = if (panels) View.VISIBLE else View.GONE
         tabArea.visibility = if (panels) View.GONE else View.VISIBLE
         k.showMenu(if (atHome) -1 else currentTab)
         refreshFocusables()
     }
 
+    /** The day open on the kids' calendar, otherwise today. */
+    private fun dayToAddTo(): Calendar = Calendar.getInstance().apply {
+        val day = (kidsPages.firstOrNull() as? KidsCalendar)?.takeIf { it.view.isShown }?.shownDay ?: return@apply
+        set(day.year, day.monthValue - 1, day.dayOfMonth)
+    }
+
     private fun showAddMenu() = addMenu.show("What would you like to add?", listOfNotNull(
-        "Event" to { requirePin { showAddOverlay(Calendar.getInstance()) } },
+        "Event" to { requirePin { showAddOverlay(dayToAddTo()) } },
         if (store.featureEnabled("chores")) "Chore" to { requirePin { showChoreOverlay() } } else null,
         if (store.featureEnabled("routines", default = false)) "Routine" to { requirePin { showRoutineOverlay() } } else null,
         if (store.featureEnabled("lists")) "Something for a list" to { atHome = false; setTab(2) } else null,
@@ -1648,6 +1662,7 @@ class BoardController(private val baseCtx: Context) {
         monthOffset = 0
         dayOffset = 0
         scheduleOffset = 0
+        for (p in kidsPages) p.reset()
         mealsTab.reset() // its private week offset must come home too
         closeOverlays()
         if (currentTab != 0) setTab(0)
@@ -1788,11 +1803,9 @@ class BoardController(private val baseCtx: Context) {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(10), dp(22), dp(16))
         }
-        area.addView(weekPanel, FrameLayout.LayoutParams(MATCH, MATCH))
 
         // Other tabs ---------------------------------------------------------
         listsTab = ListsTab(ctx) { action -> requirePin(action) }
-        area.addView(listsTab.view, FrameLayout.LayoutParams(MATCH, MATCH))
         choresTab = ChoresTab(ctx,
             onAddChore = { requirePin { showChoreOverlay() } },
             onRewards = { rewardsOverlay.show(it) },
@@ -1810,14 +1823,7 @@ class BoardController(private val baseCtx: Context) {
                 }
             },
             onCelebrate = { anchor, goalReached -> celebrateAt(anchor, goalReached) })
-        area.addView(choresTab.view, FrameLayout.LayoutParams(MATCH, MATCH))
-        mealsTab = MealsTab(ctx, { title, body ->
-            detailTitle.text = title
-            detailBody.text = body
-            for (b in listOf(detailEditBtn, detailDeleteBtn)) b.visibility = View.GONE
-            detailOverlay.visibility = View.VISIBLE
-        }, onPlanMeal = { requirePin { showMealAiOverlay() } })
-        area.addView(mealsTab.view, FrameLayout.LayoutParams(MATCH, MATCH))
+        mealsTab = MealsTab(ctx, ::showText, onPlanMeal = { requirePin { showMealAiOverlay() } })
         routinesTab = RoutinesTab(ctx,
             onAddItem = { requirePin { showRoutineOverlay() } },
             onGate = { memberPin, memberName, action ->
@@ -1833,8 +1839,8 @@ class BoardController(private val baseCtx: Context) {
                     }
                 }
             })
-        area.addView(routinesTab.view, FrameLayout.LayoutParams(MATCH, MATCH))
-        tabPanels = listOf(weekPanel, choresTab.view, listsTab.view, mealsTab.view, routinesTab.view)
+        tabPanels = kidsPages.map { it.view }.ifEmpty { listOf(weekPanel, choresTab.view, listsTab.view, mealsTab.view, routinesTab.view) }
+        for (p in tabPanels) area.addView(p, FrameLayout.LayoutParams(MATCH, MATCH))
 
         // Nav row -------------------------------------------------------
         // Portrait is too narrow to fit the title + all controls on one line
@@ -2025,6 +2031,13 @@ class BoardController(private val baseCtx: Context) {
         return outer
     }
 
+    private fun showText(title: String, body: String) {
+        detailTitle.text = title
+        detailBody.text = body
+        for (b in listOf(detailEditBtn, detailDeleteBtn)) b.visibility = View.GONE
+        detailOverlay.visibility = View.VISIBLE
+    }
+
     private fun setTab(i: Int) {
         currentTab = i
         tabPanels.forEachIndexed { idx, p ->
@@ -2036,10 +2049,7 @@ class BoardController(private val baseCtx: Context) {
         }
         when (i) {
             0 -> { renderCalendar(); updateEmptyState() }
-            1 -> choresTab.render()
-            2 -> listsTab.render()
-            3 -> mealsTab.render()
-            4 -> routinesTab.render()
+            else -> renderTab(i)
         }
         showKidsPage()
         refreshFocusables()
@@ -2060,7 +2070,7 @@ class BoardController(private val baseCtx: Context) {
     private fun updateEmptyState() {
         val empty = store.feeds().isEmpty() && events.isEmpty() // birthdays need no feed
         val cal = currentTab == 0
-        weekPanel.visibility = if (cal && !empty) View.VISIBLE else View.GONE
+        tabPanels[0].visibility = if (cal && !empty) View.VISIBLE else View.GONE
         setupPanel.visibility = if (cal && empty) View.VISIBLE else View.GONE
         refreshSetupCodes()
     }
@@ -2150,7 +2160,40 @@ class BoardController(private val baseCtx: Context) {
         layoutParams = LinearLayout.LayoutParams(w, 1)
     }
 
+    private fun syncNow() {
+        statusLine = "Syncing…"
+        renderAll()
+        doSync()
+    }
+
+    private fun sizeSlider(sizeLabel: TextView): View {
+        return android.widget.SeekBar(ctx).apply {
+            min = 70
+            max = 160
+            progress = (uiScale * 100).roundToInt()
+            runCatching {
+                thumb.setTint(ACCENT)
+                progressDrawable.setTint(ACCENT)
+            }
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: android.widget.SeekBar, p: Int, fromUser: Boolean) {
+                    sizeLabel.text = "$p%"
+                    if (fromUser) previewScale(p / 100f) // live zoom while dragging
+                }
+                override fun onStartTrackingTouch(sb: android.widget.SeekBar) {}
+                override fun onStopTrackingTouch(sb: android.widget.SeekBar) {
+                    // Crisp re-layout on release; the host reopens this overlay.
+                    commitScale(sb.progress / 100f, fromSettings = true)
+                }
+            })
+        }
+    }
+
     private fun buildSettingsOverlay(): FrameLayout {
+        if (kids != null) return KidsSettings(ctx, store, isPortrait(), ::sizeSlider, ::syncNow).run {
+            overlayQr = qr; overlayUrl = address; overlayVersion = version
+            overlay
+        }
         val scrim = FrameLayout(ctx).apply {
             setBackgroundColor(SCRIM)
             visibility = View.GONE
@@ -2202,27 +2245,7 @@ class BoardController(private val baseCtx: Context) {
             gravity = Gravity.CENTER
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
-        val slider = android.widget.SeekBar(ctx).apply {
-            min = 70
-            max = 160
-            progress = (uiScale * 100).roundToInt()
-            runCatching {
-                thumb.setTint(ACCENT)
-                progressDrawable.setTint(ACCENT)
-            }
-            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(sb: android.widget.SeekBar, p: Int, fromUser: Boolean) {
-                    sizeLabel.text = "$p%"
-                    if (fromUser) previewScale(p / 100f) // live zoom while dragging
-                }
-                override fun onStartTrackingTouch(sb: android.widget.SeekBar) {}
-                override fun onStopTrackingTouch(sb: android.widget.SeekBar) {
-                    // Crisp re-layout on release; the host reopens this overlay.
-                    commitScale(sb.progress / 100f, fromSettings = true)
-                }
-            })
-        }
-        sizeRow.addView(slider, LinearLayout.LayoutParams(dp(210), WRAP).apply {
+        sizeRow.addView(sizeSlider(sizeLabel), LinearLayout.LayoutParams(dp(210), WRAP).apply {
             leftMargin = dp(10); rightMargin = dp(8)
         })
         sizeRow.addView(sizeLabel, LinearLayout.LayoutParams(dp(52), WRAP))
@@ -2248,12 +2271,7 @@ class BoardController(private val baseCtx: Context) {
         }, lpMatchWrap(top = dp(10)))
 
         val buttons = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        buttons.addView(navButton("Sync now") {
-            statusLine = "Syncing…"
-            renderAll()
-            doSync()
-            settingsOverlay.visibility = View.GONE
-        })
+        buttons.addView(navButton("Sync now") { syncNow(); settingsOverlay.visibility = View.GONE })
         buttons.addView(navButton("Close") { settingsOverlay.visibility = View.GONE })
         card.addView(buttons, lpMatchWrap(top = dp(14)))
         overlayVersion = TextView(ctx).apply {
@@ -2742,7 +2760,16 @@ class BoardController(private val baseCtx: Context) {
 
     // ------------------------------------------------------------- render
 
+    private fun renderTab(i: Int) = when (i) {
+        0 -> renderCalendar()
+        1 -> if (kidsPages.isEmpty()) choresTab.render() else kidsPages[1].render()
+        2 -> if (kidsPages.isEmpty()) listsTab.render() else kidsPages[2].render()
+        3 -> if (kidsPages.isEmpty()) mealsTab.render() else kidsPages[3].render()
+        else -> if (kidsPages.isEmpty()) routinesTab.render() else kidsPages[4].render()
+    }
+
     private fun renderCalendar() {
+        if (kidsPages.isNotEmpty()) return kidsPages[0].render()
         when (viewMode) {
             VIEW_DAY -> renderDay()
             VIEW_WEEK -> renderWeek()
@@ -3077,16 +3104,12 @@ class BoardController(private val baseCtx: Context) {
                 monthOffset = 0
                 dayOffset = 0
                 scheduleOffset = 0
+                for (p in kidsPages) p.reset()
                 renderToday()
                 renderCalendar()
                 // The tabs capture "today" at render time too — a board left
                 // on Chores overnight kept showing yesterday's chores.
-                when (currentTab) {
-                    1 -> choresTab.render()
-                    2 -> listsTab.render()
-                    3 -> mealsTab.render()
-                    4 -> routinesTab.render()
-                }
+                if (currentTab != 0) renderTab(currentTab)
             }
         }
     }
