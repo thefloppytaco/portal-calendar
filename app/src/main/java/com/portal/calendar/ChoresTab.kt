@@ -28,6 +28,7 @@ class ChoresTab(
     private val onGate: (memberPin: String, memberName: String, action: () -> Unit) -> Unit =
         { _, _, action -> action() },
     private val onRemoveChore: (id: String, label: String) -> Unit = { _, _ -> },
+    private val onRewards: (memberId: String) -> Unit = {},
     /** Fired when a card is *checked off* (not un-done); [goalReached] when this star hit the weekly goal. */
     private val onCelebrate: (anchor: View, goalReached: Boolean) -> Unit = { _, _ -> }
 ) {
@@ -77,6 +78,8 @@ class ChoresTab(
         val stars = status.getJSONObject("stars")
         val goals = status.getJSONObject("goals")
         val members = status.getJSONArray("members")
+        val rewards = JSONObject(Rewards.statusJson(ctx))
+        val balances = rewards.getJSONObject("balances").takeIf { rewards.getJSONArray("rewards").length() > 0 }
         val todayCal = Calendar.getInstance()
         val todayDow = todayCal.get(Calendar.DAY_OF_WEEK)
         val todayDate = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
@@ -84,7 +87,8 @@ class ChoresTab(
 
         columnsRow.removeAllViews()
 
-        if (chores.length() == 0) {
+        // With rewards set up, the columns stay: their 🎁 is the way to spend saved stars.
+        if (chores.length() == 0 && (balances == null || members.length() == 0)) {
             columnsRow.addView(TextView(ctx).apply {
                 text = "No chores yet — set them up from your phone\n(⚙ Settings shows the address)"
                 textSize = 17f
@@ -142,6 +146,15 @@ class ChoresTab(
                 setTextColor(INK)
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             })
+            if (balances != null && member != null) head.addView(TextView(ctx).apply {
+                text = "🎁 ${balances.optInt(mid)}"
+                contentDescription = "$name's rewards"
+                textSize = 15f
+                setTextColor(INK)
+                background = rounded(PILL, 16)
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+                setOnClickListener { onRewards(mid) }
+            }, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(10) })
             col.addView(head, lp(bottom = dp(8)))
 
             // Progress bar ----------------------------------------------------
@@ -185,8 +198,10 @@ class ChoresTab(
                     maxLines = 2
                     ellipsize = TextUtils.TruncateAt.END
                 }, LinearLayout.LayoutParams(0, WRAP, 1f))
-                if (c.optBoolean("oneTime")) card.addView(TextView(ctx).apply {
-                    text = "1×"
+                val shared = c.has("turnIds")
+                if (shared || c.optBoolean("oneTime")) card.addView(TextView(ctx).apply {
+                    text = if (shared) "🔄" else "1×"
+                    if (shared) contentDescription = "Takes turns"
                     textSize = 12f
                     setTextColor(if (done) Color.WHITE else MUTED)
                     setPadding(0, 0, dp(8), 0)
@@ -198,7 +213,8 @@ class ChoresTab(
                     typeface = Typeface.DEFAULT_BOLD
                 })
                 card.setOnLongClickListener {
-                    onRemoveChore(c.optString("id"), "${c.optString("icon")} ${c.optString("title")} ($name)")
+                    val who = if (shared) "everyone's turns" else name
+                    onRemoveChore(c.optString("id"), "${c.optString("icon")} ${c.optString("title")} ($who)")
                     true
                 }
                 card.setOnClickListener {

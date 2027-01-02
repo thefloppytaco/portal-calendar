@@ -33,6 +33,8 @@ class ListsTab(
     private lateinit var itemsBox: LinearLayout
     private lateinit var itemsTitle: TextView
     private lateinit var clearDoneBtn: TextView
+    private lateinit var aisleBtn: TextView
+    private var shopId = ""
     private lateinit var itemInput: EditText
 
     val view: LinearLayout = build()
@@ -101,6 +103,12 @@ class ListsTab(
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
         header.addView(itemsTitle, LinearLayout.LayoutParams(0, WRAP, 1f))
+        aisleBtn = pill("Sort by aisle") {
+            selectedId?.let {
+                runCatching { FamilyLists.mutate(ctx, JSONObject().put("action", "followShop").put("listId", it).put("shopId", nextShop())) }
+            }
+        }
+        header.addView(aisleBtn)
         clearDoneBtn = pill("Clear done") {
             selectedId?.let {
                 runCatching { FamilyLists.mutate(ctx, JSONObject().put("action", "clearDone").put("listId", it)) }
@@ -151,6 +159,12 @@ class ListsTab(
         return root
     }
 
+    /** Each tap moves on to the next shop, then back to the list's own order. */
+    private fun nextShop(): String {
+        val ids = Aisles.shops(ctx).map { it.id }
+        return ids.getOrElse(ids.indexOf(shopId) + 1) { "" }
+    }
+
     fun render() {
         val lists = JSONArray(FamilyLists.json(ctx))
         if (selectedId == null || (0 until lists.length()).none {
@@ -181,6 +195,7 @@ class ListsTab(
         if (selectedId == null) {
             itemsTitle.text = "No lists yet"
             clearDoneBtn.visibility = View.GONE
+            aisleBtn.visibility = View.GONE
             itemInput.visibility = View.GONE
             itemsBox.addView(TextView(ctx).apply {
                 text = "Create one on the left, or from your phone"
@@ -190,11 +205,14 @@ class ListsTab(
             return
         }
         clearDoneBtn.visibility = View.VISIBLE
+        aisleBtn.visibility = View.VISIBLE
         itemInput.visibility = View.VISIBLE
 
         val list = (0 until lists.length()).map { lists.getJSONObject(it) }
             .first { it.optString("id") == selectedId }
         itemsTitle.text = list.optString("name")
+        shopId = list.optString("shopId")
+        aisleBtn.text = if (shopId.isEmpty()) "Sort by aisle" else "✓ ${list.optString("shop")}"
         val items = list.getJSONArray("items")
         val sorted = (0 until items.length()).map { items.getJSONObject(it) }
             .sortedBy { it.optBoolean("done") }
@@ -206,8 +224,19 @@ class ListsTab(
                 setPadding(0, dp(8), 0, 0)
             })
         }
+        var aisle = ""
         for (item in sorted) {
             val done = item.optBoolean("done")
+            if (shopId.isNotEmpty() && !done && item.optString("aisle") != aisle) {
+                aisle = item.optString("aisle")
+                itemsBox.addView(TextView(ctx).apply {
+                    text = aisle
+                    textSize = 13f
+                    setTextColor(ACCENT)
+                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    setPadding(dp(6), dp(12), 0, 0)
+                })
+            }
             val row = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL

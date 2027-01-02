@@ -2,8 +2,10 @@ package com.portal.calendar
 
 import android.content.Context
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.time.LocalDate
 
 /**
  * Tiny JSON-file persistence for the family-hub data (members, lists, chores,
@@ -19,6 +21,10 @@ import java.io.FileOutputStream
  * network I/O inside one.
  */
 object Data {
+    /** A real "yyyy-MM-dd": anything else would be saved where nobody sees it, or on another day. */
+    fun checkDate(date: String): LocalDate = runCatching { LocalDate.parse(date) }
+        .getOrElse { throw IllegalArgumentException("that isn't a date") }
+
     @Synchronized
     fun readArray(ctx: Context, name: String): JSONArray = readImpl(ctx, name)
 
@@ -36,17 +42,17 @@ object Data {
 
     // ---- JSONObject-keyed files (e.g. uid → timestamp maps) ----
     @Synchronized
-    fun readObject(ctx: Context, name: String): org.json.JSONObject {
+    fun readObject(ctx: Context, name: String): JSONObject {
         val f = File(ctx.filesDir, name)
-        if (!f.exists()) return org.json.JSONObject()
-        return try { org.json.JSONObject(f.readText()) } catch (e: Exception) {
+        if (!f.exists()) return JSONObject()
+        return try { JSONObject(f.readText()) } catch (e: Exception) {
             runCatching { f.renameTo(File(ctx.filesDir, "$name.corrupt")) }
-            org.json.JSONObject()
+            JSONObject()
         }
     }
 
     @Synchronized
-    fun mutateObject(ctx: Context, name: String, transform: (org.json.JSONObject) -> Unit) {
+    fun mutateObject(ctx: Context, name: String, transform: (JSONObject) -> Unit) {
         val o = readObject(ctx, name)
         transform(o)
         writeRaw(ctx, name, o.toString())
@@ -88,4 +94,10 @@ object Data {
             tmp.delete()
         }
     }
+}
+
+internal fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
+
+internal fun JSONArray.removeId(id: String) {
+    for (i in length() - 1 downTo 0) if (getJSONObject(i).optString("id") == id) remove(i)
 }

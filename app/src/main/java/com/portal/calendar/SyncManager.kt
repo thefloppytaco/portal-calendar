@@ -28,7 +28,9 @@ data class EventInstance(
     /** True for any occurrence of a repeating series (deleting removes all). */
     val recurring: Boolean = false,
     /** Text color for anywhere [color] is a solid fill behind this event's text. */
-    val textColor: Int = Color.WHITE
+    val textColor: Int = Color.WHITE,
+    /** The feed this was read from, so an edit goes to this copy and not to a guest's copy. */
+    val feed: FeedConfig? = null
 )
 
 /**
@@ -40,8 +42,15 @@ class SyncManager(private val ctx: Context, private val store: ConfigStore) {
     private val executor = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
 
+    /** When the last finished sync began, or 0, and what went wrong in it. */
+    @Volatile var lastStarted = 0L
+        private set
+    @Volatile var lastProblems: List<String> = emptyList()
+        private set
+
     fun requestSync(onDone: (events: List<EventInstance>, problems: List<String>) -> Unit) {
         executor.execute {
+            val started = System.currentTimeMillis()
             val feeds = store.feeds()
             val all = ArrayList<EventInstance>()
             val problems = ArrayList<String>()
@@ -58,8 +67,15 @@ class SyncManager(private val ctx: Context, private val store: ConfigStore) {
                     problems.add("${feed.name}: unreadable feed (${e.javaClass.simpleName})")
                 }
             }
+            all.addAll(Birthdays.events(ctx))
             all.sortBy { it.start }
-            main.post { onDone(all, problems) }
+            main.post {
+                EventAlarm.onSynced(ctx, all)
+                if (store.feeds() == feeds) App.instance.lastEvents = all // the phone page shows these, even with no board open
+                onDone(all, problems)
+                lastProblems = problems
+                lastStarted = started
+            }
         }
     }
 
@@ -164,7 +180,7 @@ class SyncManager(private val ctx: Context, private val store: ConfigStore) {
                     // Edited single instance: add as-is (part of a series).
                     val s = ds.value.time
                     if (s + durMs >= windowStart && s <= windowEnd)
-                        out.add(EventInstance(s, s + durMs, allDay, title, loc, feed.name, feed.color, evUid, true, textColor))
+                        out.add(EventInstance(s, s + durMs, allDay, title, loc, feed.name, feed.color, evUid, true, textColor, feed))
                     continue
                 }
 
@@ -172,7 +188,7 @@ class SyncManager(private val ctx: Context, private val store: ConfigStore) {
                 if (!recurring) {
                     val s = ds.value.time
                     if (s + durMs >= windowStart && s <= windowEnd)
-                        out.add(EventInstance(s, s + durMs, allDay, title, loc, feed.name, feed.color, evUid, false, textColor))
+                        out.add(EventInstance(s, s + durMs, allDay, title, loc, feed.name, feed.color, evUid, false, textColor, feed))
                 } else {
                     val skips = e.uid?.value?.let { overridden[it] }
                     // Honors RRULE + RDATE + EXDATE. Expand in the EVENT's own
@@ -189,12 +205,12 @@ class SyncManager(private val ctx: Context, private val store: ConfigStore) {
                         if (occ.time > windowEnd) break
                         if (occ.time + durMs < windowStart) continue
                         if (skips?.contains(occ.time) == true) continue
-                        out.add(EventInstance(occ.time, occ.time + durMs, allDay, title, loc, feed.name, feed.color, evUid, true, textColor))
+                        out.add(EventInstance(occ.time, occ.time + durMs, allDay, title, loc, feed.name, feed.color, evUid, true, textColor, feed))
                     }
                 }
             }
         }
-        return out
+        return EventEdits.apply(ctx, feed, out)
     }
 
     /**

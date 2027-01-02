@@ -85,6 +85,8 @@ class BoardController(private val baseCtx: Context) {
     private lateinit var statusText: TextView
     private lateinit var todayList: LinearLayout
     private lateinit var legendList: LinearLayout
+    private val timers by lazy { TimersPanel(ctx) } // built after Palette.dark is set
+    private lateinit var birthdayText: TextView
     private lateinit var monthLabel: TextView
     private lateinit var dayNameViews: List<TextView>
     private lateinit var dayNumViews: List<TextView>
@@ -107,15 +109,25 @@ class BoardController(private val baseCtx: Context) {
     private lateinit var settingsOverlay: FrameLayout
     private lateinit var overlayQr: ImageView
     private lateinit var overlayUrl: TextView
+    private lateinit var overlayVersion: TextView
     private lateinit var detailOverlay: FrameLayout
     private lateinit var detailTitle: TextView
     private lateinit var detailBody: TextView
     private lateinit var detailDeleteBtn: TextView
+    private lateinit var detailEditBtn: TextView
     private var detailEvent: EventInstance? = null
     private lateinit var dayOverlay: FrameLayout
     private lateinit var dayTitle: TextView
     private lateinit var dayListBox: LinearLayout
     private lateinit var addOverlay: FrameLayout
+    private lateinit var addHeading: TextView
+    private lateinit var addDateRow: LinearLayout
+    private lateinit var addCalRow: LinearLayout
+    private lateinit var addRepeatRow: LinearLayout
+    private lateinit var addRepeatButton: TextView
+    private var addRepeat = IcsText.Repeat.NEVER
+    /** The event being changed, or null when adding a new one. */
+    private var addEditing: EventInstance? = null
     private lateinit var addTitleInput: EditText
     private lateinit var addDateLabel: TextView
     private lateinit var addAllDayToggle: TextView
@@ -158,6 +170,7 @@ class BoardController(private val baseCtx: Context) {
     private val clockTick = object : Runnable {
         override fun run() {
             updateClock()
+            timers.tick()
             handler.postDelayed(this, 1000)
         }
     }
@@ -223,6 +236,8 @@ class BoardController(private val baseCtx: Context) {
         applyFeatures()
         renderWeather()
         renderToday()
+        rewardsOverlay.refresh()
+        timers.render()
         when (currentTab) {
             0 -> renderCalendar() // weather in week headers
             1 -> choresTab.render()
@@ -274,6 +289,7 @@ class BoardController(private val baseCtx: Context) {
         applyFeatures()
         exitButton.visibility = if (onExit != null) View.VISIBLE else View.GONE
         renderAll()
+        timers.render()
         handler.post(clockTick)
         handler.post(syncTick)
     }
@@ -302,6 +318,8 @@ class BoardController(private val baseCtx: Context) {
             hideKeyboard()
             choreOverlay.visibility = View.GONE; closed = true
         }
+        if (rewardsOverlay.close()) closed = true
+        if (timers.close()) closed = true
         if (routineOverlay.visibility == View.VISIBLE) {
             hideKeyboard()
             routineOverlay.visibility = View.GONE; closed = true
@@ -365,9 +383,9 @@ class BoardController(private val baseCtx: Context) {
                 // failed (e.g. events need a connected calendar — common).
                 val reply = when {
                     failed > 0 && applied > 0 ->
-                        "Added $applied, but $failed couldn't be saved — events need a connected calendar (Settings → Two-way sync)."
+                        "Added $applied, but $failed couldn't be saved — events need a connected calendar (More → Calendars)."
                     failed > 0 ->
-                        "I heard you, but couldn't save that — events need a connected calendar (Settings → Two-way sync)."
+                        "I heard you, but couldn't save that — events need a connected calendar (More → Calendars)."
                     else -> res.optString("reply").ifEmpty {
                         if (applied > 0) "Done — added $applied." else "Okay."
                     }
@@ -423,13 +441,15 @@ class BoardController(private val baseCtx: Context) {
         Thread { Weather.maybeRefresh(ctx) }.start()
         App.instance.kickTasksSync(0)
         if (store.feeds().isEmpty()) {
-            events = emptyList()
+            events = Birthdays.events(ctx)
+            App.instance.lastEvents = events
             statusLine = "No calendars configured yet"
             renderAll()
             return
         }
         sync.requestSync { evs, problems ->
             if (stopped) return@requestSync // board rebuilt mid-sync — don't touch dead views
+            if (store.feeds().isEmpty()) return@requestSync // last calendar removed mid-sync
             events = evs
             App.instance.lastEvents = evs
             statusLine = if (problems.isEmpty())
@@ -466,6 +486,8 @@ class BoardController(private val baseCtx: Context) {
             // weighted "today" scroll still has room), calendar fills below.
             row.orientation = LinearLayout.VERTICAL
             row.addView(buildSidebar(), LinearLayout.LayoutParams(MATCH, dp(360)))
+            // Below the strip, not in it: its fixed height has no room for timers.
+            row.addView(timers.strip.apply { setPadding(dp(22), 0, dp(22), 0) }, lpMatchWrap())
             row.addView(buildMainArea(), LinearLayout.LayoutParams(MATCH, 0, 1f))
         } else {
             row.orientation = LinearLayout.HORIZONTAL
@@ -483,6 +505,11 @@ class BoardController(private val baseCtx: Context) {
         root.addView(detailOverlay, FrameLayout.LayoutParams(MATCH, MATCH))
         choreOverlay = buildChoreOverlay()
         root.addView(choreOverlay, FrameLayout.LayoutParams(MATCH, MATCH))
+        rewardsOverlay = RewardsOverlay(ctx, asKid = { id, action ->
+            val kid = Members.byId(ctx, id)
+            askPin(Members.pin(ctx, id), "${kid?.name}'s PIN ⭐", action)
+        }, asParent = { requirePin(it) })
+        root.addView(rewardsOverlay.overlay, FrameLayout.LayoutParams(MATCH, MATCH))
         routineOverlay = buildRoutineOverlay()
         root.addView(routineOverlay, FrameLayout.LayoutParams(MATCH, MATCH))
         mealAiOverlay = buildMealAiOverlay()
@@ -506,6 +533,7 @@ class BoardController(private val baseCtx: Context) {
             gravity = Gravity.BOTTOM or Gravity.END
             rightMargin = dp(22); bottomMargin = dp(22)
         })
+        root.addView(timers.overlay, FrameLayout.LayoutParams(MATCH, MATCH))
         voiceOverlay = buildVoiceOverlay()
         root.addView(voiceOverlay, FrameLayout.LayoutParams(MATCH, MATCH))
 
@@ -567,6 +595,9 @@ class BoardController(private val baseCtx: Context) {
     // ------------------------------------------------------ chore composer
 
     private lateinit var choreOverlay: FrameLayout
+    private lateinit var rewardsOverlay: RewardsOverlay
+    private lateinit var choreTurnsRow: LinearLayout
+    private var choreTurns = ""
     private lateinit var choreTitleInput: EditText
     private lateinit var choreMemberRow: LinearLayout
     private lateinit var choreBankRow: LinearLayout
@@ -597,6 +628,7 @@ class BoardController(private val baseCtx: Context) {
         choreSelectedIds.clear()
         members.firstOrNull()?.let { choreSelectedIds.add(it.id) }
         choreOneTime = false
+        choreTurns = ""
         choreDate = Calendar.getInstance()
         choreDays.clear(); choreDays.addAll(1..7)
         choreMsg.text = ""
@@ -656,6 +688,11 @@ class BoardController(private val baseCtx: Context) {
         choreRepeatBtn.setTextColor(if (!choreOneTime) Color.WHITE else INK)
         choreOnceBtn.background = rounded(if (choreOneTime) ACCENT else PILL, 18)
         choreOnceBtn.setTextColor(if (choreOneTime) Color.WHITE else INK)
+        choreTurnsRow.visibility = if (!choreOneTime && choreSelectedIds.size > 1) View.VISIBLE else View.GONE
+        for (i in 0 until choreTurnsRow.childCount) (choreTurnsRow.getChildAt(i) as TextView).let {
+            it.background = rounded(if (it.tag == choreTurns) ACCENT else PILL, 18)
+            it.setTextColor(if (it.tag == choreTurns) Color.WHITE else INK)
+        }
         choreDaysRow.visibility = if (choreOneTime) View.GONE else View.VISIBLE
         choreDateRow.visibility = if (choreOneTime) View.VISIBLE else View.GONE
         choreDateLabel.text = SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(choreDate.time)
@@ -738,6 +775,20 @@ class BoardController(private val baseCtx: Context) {
         whoRow.addView(choreOnceBtn)
         card.addView(whoRow, lpMatchWrap(bottom = dp(10)))
 
+        // Several people: one each, or a single chore that rotates ------------
+        choreTurnsRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        for ((mode, label) in listOf("" to "Everyone does it", ChoreTurns.EACH_TIME to "🔄 Turns, each time",
+                                     ChoreTurns.EACH_WEEK to "🔄 Turns, weekly")) {
+            choreTurnsRow.addView(TextView(ctx).apply {
+                text = label
+                textSize = 14f
+                tag = mode
+                setPadding(dp(14), dp(7), dp(14), dp(7))
+                setOnClickListener { choreTurns = mode; refreshChoreOverlay() }
+            }, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(6) })
+        }
+        card.addView(choreTurnsRow, lpMatchWrap(bottom = dp(10)))
+
         // Weekday chips (repeating) ------------------------------------------
         choreDaysRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         val chips = ArrayList<TextView>()
@@ -815,7 +866,8 @@ class BoardController(private val baseCtx: Context) {
                 .put("action", "addChore")
                 .put("title", title)
                 .put("icon", choreIcon)
-                .put("memberIds", org.json.JSONArray(choreSelectedIds.toList()))
+                .put("memberIds", org.json.JSONArray(Members.all(ctx).map { it.id }.filter { it in choreSelectedIds }))
+                .put("turns", choreTurns)
             if (choreOneTime) {
                 action.put("oneTime", true)
                 action.put("date", SimpleDateFormat("yyyy-MM-dd", Locale.US).format(choreDate.time))
@@ -839,6 +891,11 @@ class BoardController(private val baseCtx: Context) {
     private lateinit var routineBankRow: LinearLayout
     private val routineSelectedIds = HashSet<String>()
     private lateinit var routineSectionRow: LinearLayout
+    private lateinit var routineTimeRow: LinearLayout
+    private lateinit var routineStartLabel: TextView
+    private lateinit var routineEndLabel: TextView
+    private var routineStart = 16 * 60 // minutes after midnight, for a fixed time
+    private var routineEnd = 17 * 60
     private lateinit var routineRepeatBtn: TextView
     private lateinit var routineOnceBtn: TextView
     private lateinit var routineDaysRow: LinearLayout
@@ -862,6 +919,7 @@ class BoardController(private val baseCtx: Context) {
         routineTitleInput.setText("")
         routineIcon = "✅"
         routineSection = "morning"
+        routineStart = 16 * 60; routineEnd = 17 * 60
         routineSelectedIds.clear()
         members.firstOrNull()?.let { routineSelectedIds.add(it.id) }
         routineOneTime = false
@@ -908,6 +966,9 @@ class BoardController(private val baseCtx: Context) {
             }, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(8) })
         }
 
+        routineTimeRow.visibility = if (routineSection == Routines.FIXED) View.VISIBLE else View.GONE
+        routineStartLabel.text = Routines.clock(ctx, hhmm(routineStart))
+        routineEndLabel.text = Routines.clock(ctx, hhmm(routineEnd))
         routineSectionChips.forEach { chip ->
             val key = chip.tag as String
             val on = routineSection == key
@@ -982,7 +1043,7 @@ class BoardController(private val baseCtx: Context) {
         val sChips = ArrayList<TextView>()
         for ((key, icon) in Routines.SECTIONS) {
             val chip = TextView(ctx).apply {
-                text = "$icon ${key.replaceFirstChar { it.uppercase() }}"
+                text = "$icon ${Routines.sectionName(key)}"
                 textSize = 13f
                 gravity = Gravity.CENTER
                 tag = key
@@ -998,6 +1059,30 @@ class BoardController(private val baseCtx: Context) {
             addView(routineSectionRow)
         }, LinearLayout.LayoutParams(0, WRAP, 1f))
         card.addView(sectionWrap, lpMatchWrap(bottom = dp(10)))
+
+        // Start and end, for a fixed time -----------------------------------
+        fun timeLabel() = TextView(ctx).apply {
+            textSize = 16f
+            setTextColor(INK)
+            gravity = Gravity.CENTER
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+        routineStartLabel = timeLabel()
+        routineEndLabel = timeLabel()
+        routineTimeRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(50), 0, 0, 0)
+        }
+        for ((label, move) in listOf(routineStartLabel to ::moveRoutineStart, routineEndLabel to ::moveRoutineEnd)) {
+            if (label === routineEndLabel) routineTimeRow.addView(TextView(ctx).apply {
+                text = "to"; textSize = 13f; setTextColor(MUTED); gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(dp(34), WRAP))
+            routineTimeRow.addView(navButton("‹") { move(-15); refreshRoutineOverlay() })
+            routineTimeRow.addView(label, LinearLayout.LayoutParams(dp(84), WRAP))
+            routineTimeRow.addView(navButton("›") { move(15); refreshRoutineOverlay() })
+        }
+        card.addView(routineTimeRow, lpMatchWrap(bottom = dp(10)))
 
         // Who + repeat/once --------------------------------------------------
         val whoRow = LinearLayout(ctx).apply {
@@ -1099,6 +1184,19 @@ class BoardController(private val baseCtx: Context) {
         return scrim
     }
 
+    /** Moving the start takes the end with it; both stay within one day. */
+    private fun moveRoutineStart(by: Int) {
+        val length = routineEnd - routineStart
+        routineStart = (routineStart + by).coerceIn(0, LAST_QUARTER - length)
+        routineEnd = routineStart + length
+    }
+
+    private fun moveRoutineEnd(by: Int) {
+        routineEnd = (routineEnd + by).coerceIn(routineStart + 15, LAST_QUARTER)
+    }
+
+    private fun hhmm(minutes: Int) = String.format(Locale.US, "%02d:%02d", minutes / 60, minutes % 60)
+
     private fun saveNewRoutine() {
         val title = routineTitleInput.text.toString().trim()
         if (title.isEmpty()) { routineMsg.text = "Pick from the bank or type an item"; return }
@@ -1110,6 +1208,7 @@ class BoardController(private val baseCtx: Context) {
                 .put("title", title)
                 .put("icon", routineIcon)
                 .put("section", routineSection)
+                .put("start", hhmm(routineStart)).put("end", hhmm(routineEnd)) // kept for a fixed time only
                 .put("memberIds", org.json.JSONArray(routineSelectedIds.toList()))
             if (routineOneTime) {
                 action.put("oneTime", true)
@@ -1512,7 +1611,14 @@ class BoardController(private val baseCtx: Context) {
         side.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(6) })
 
         legendList = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        birthdayText = TextView(ctx).apply {
+            textSize = 15f
+            setTextColor(INK)
+            maxLines = 3
+        }
+        side.addView(birthdayText, lpMatchWrap(top = dp(8)))
         side.addView(legendList, lpMatchWrap(top = dp(8)))
+        if (!isPortrait()) side.addView(timers.strip, lpMatchWrap(top = dp(2)))
 
         statusText = TextView(ctx).apply {
             textSize = 11f
@@ -1534,6 +1640,15 @@ class BoardController(private val baseCtx: Context) {
             setPadding(0, dp(8), dp(12), dp(2))
             setOnClickListener { requirePin { showSettingsOverlay() } }
         }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        bottomRow.addView(TextView(ctx).apply {
+            text = "⏲ Timer"
+            textSize = 14f
+            setTextColor(MUTED)
+            gravity = Gravity.CENTER
+            minimumHeight = dp(48)
+            setPadding(dp(12), dp(8), dp(12), dp(2))
+            setOnClickListener { timers.openNew() }
+        })
         exitButton = TextView(ctx).apply {
             text = "✕"
             textSize = 16f
@@ -1590,6 +1705,7 @@ class BoardController(private val baseCtx: Context) {
         area.addView(listsTab.view, FrameLayout.LayoutParams(MATCH, MATCH))
         choresTab = ChoresTab(ctx,
             onAddChore = { requirePin { showChoreOverlay() } },
+            onRewards = { rewardsOverlay.show(it) },
             onGate = { memberPin, memberName, action ->
                 askPin(memberPin, "$memberName's PIN ⭐", action)
             },
@@ -1608,6 +1724,7 @@ class BoardController(private val baseCtx: Context) {
         mealsTab = MealsTab(ctx, { title, body ->
             detailTitle.text = title
             detailBody.text = body
+            for (b in listOf(detailEditBtn, detailDeleteBtn)) b.visibility = View.GONE
             detailOverlay.visibility = View.VISIBLE
         }, onPlanMeal = { requirePin { showMealAiOverlay() } })
         area.addView(mealsTab.view, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -1850,15 +1967,11 @@ class BoardController(private val baseCtx: Context) {
 
     /** Calendar tab shows either the board or the first-run QR panel. */
     private fun updateEmptyState() {
-        val empty = store.feeds().isEmpty()
+        val empty = store.feeds().isEmpty() && events.isEmpty() // birthdays need no feed
         val cal = currentTab == 0
         weekPanel.visibility = if (cal && !empty) View.VISIBLE else View.GONE
         setupPanel.visibility = if (cal && empty) View.VISIBLE else View.GONE
-        if (cal && empty) {
-            val url = setupUrl()
-            setupUrlText.text = url
-            setupQr.setImageBitmap(qrBitmap(url, dp(252)))
-        }
+        refreshSetupCodes()
     }
 
     private fun buildMonthContainer(): LinearLayout {
@@ -2033,8 +2146,14 @@ class BoardController(private val baseCtx: Context) {
         })
         buttons.addView(navButton("Close") { settingsOverlay.visibility = View.GONE })
         card.addView(buttons, lpMatchWrap(top = dp(14)))
+        overlayVersion = TextView(ctx).apply {
+            textSize = 13f
+            setTextColor(MUTED)
+            gravity = Gravity.CENTER
+        }
+        card.addView(overlayVersion, lpMatchWrap(top = dp(10)))
 
-        scrim.addView(overlayScroll(card), FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
+        scrim.addView(overlayScroll(card), FrameLayout.LayoutParams(dp(440), WRAP, Gravity.CENTER))
         return scrim
     }
 
@@ -2058,7 +2177,7 @@ class BoardController(private val baseCtx: Context) {
             isClickable = true
         }
         card.addView(TextView(ctx).apply {
-            text = "New event"
+            addHeading = this
             textSize = 20f
             setTextColor(INK)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -2100,7 +2219,7 @@ class BoardController(private val baseCtx: Context) {
         }
 
         addDateLabel = TextView(ctx)
-        val dateRow = stepRow("Date", addDateLabel,
+        addDateRow = stepRow("Date", addDateLabel,
             { addDate.add(Calendar.DAY_OF_MONTH, -1); refreshAddLabels() },
             { addDate.add(Calendar.DAY_OF_MONTH, 1); refreshAddLabels() })
         addAllDayToggle = TextView(ctx).apply {
@@ -2110,9 +2229,9 @@ class BoardController(private val baseCtx: Context) {
             setPadding(dp(16), dp(7), dp(16), dp(7))
             setOnClickListener { addAllDay = !addAllDay; refreshAddLabels() }
         }
-        dateRow.addView(spacer(dp(14)))
-        dateRow.addView(addAllDayToggle)
-        card.addView(dateRow, lpMatchWrap(bottom = dp(10)))
+        addDateRow.addView(spacer(dp(14)))
+        addDateRow.addView(addAllDayToggle)
+        card.addView(addDateRow, lpMatchWrap(bottom = dp(10)))
 
         addTimeLabel = TextView(ctx)
         val startRow = stepRow("Starts", addTimeLabel,
@@ -2121,7 +2240,7 @@ class BoardController(private val baseCtx: Context) {
         addDurLabel = TextView(ctx)
         val durRow = stepRow("Length", addDurLabel,
             { addDurationMins = max(30, addDurationMins - 30); refreshAddLabels() },
-            { addDurationMins = (addDurationMins + 30).coerceAtMost(480); refreshAddLabels() })
+            { addDurationMins = max(addDurationMins, (addDurationMins + 30).coerceAtMost(480)); refreshAddLabels() })
         addTimeRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             addView(startRow, lpMatchWrap(bottom = dp(10)))
@@ -2129,22 +2248,35 @@ class BoardController(private val baseCtx: Context) {
         }
         card.addView(addTimeRow, lpMatchWrap(bottom = dp(10)))
 
-        val calRow = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        calRow.addView(fieldLabel("Calendar"))
-        addCalButton = TextView(ctx).apply {
+        fun pill(onTap: () -> Unit) = TextView(ctx).apply {
             textSize = 15f
             setTextColor(INK)
             background = rounded(PILL, 18)
             setPadding(dp(16), dp(7), dp(16), dp(7))
-            setOnClickListener {
-                val cals = Writers.calendars(ctx)
-                if (cals.size > 1) {
-                    addCalIndex = (addCalIndex + 1) % cals.size
-                    refreshAddLabels()
-                }
+            setOnClickListener { onTap() }
+        }
+        addRepeatButton = pill {
+            addRepeat = IcsText.Repeat.entries.let { it[(it.indexOf(addRepeat) + 1) % it.size] }
+            refreshAddLabels()
+        }
+        addRepeatRow = LinearLayout(ctx).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(fieldLabel("Repeats"))
+            addView(addRepeatButton)
+        }
+        card.addView(addRepeatRow, lpMatchWrap(bottom = dp(10)))
+
+        val calRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        addCalRow = calRow
+        calRow.addView(fieldLabel("Calendar"))
+        addCalButton = pill {
+            val cals = Writers.calendars(ctx)
+            if (cals.size > 1) {
+                addCalIndex = (addCalIndex + 1) % cals.size
+                refreshAddLabels()
             }
         }
         calRow.addView(addCalButton)
@@ -2170,7 +2302,29 @@ class BoardController(private val baseCtx: Context) {
         return scrim
     }
 
-    private fun showAddOverlay(date: Calendar) {
+    /** The same form, filled in from [ev]. A repeating event can only be renamed. */
+    private fun showEditOverlay(ev: EventInstance) {
+        detailOverlay.visibility = View.GONE
+        val start = Calendar.getInstance().apply { timeInMillis = ev.start }
+        showAddOverlay(start, ev)
+        if (!ev.allDay) {
+            addStartMinutes = start.get(Calendar.HOUR_OF_DAY) * 60 + start.get(Calendar.MINUTE)
+            addDurationMins = ((ev.end - ev.start) / 60_000).toInt()
+        }
+        addAllDay = ev.allDay
+        addTitleInput.setText(ev.title)
+        addTitleInput.setSelection(ev.title.length)
+        refreshAddLabels()
+        if (ev.recurring) addMsg.text = "This repeats, so only the name can change, on every date."
+    }
+
+    private fun showAddOverlay(date: Calendar, editing: EventInstance? = null) {
+        addEditing = editing
+        addRepeat = IcsText.Repeat.NEVER
+        addHeading.text = if (editing == null) "New event" else "Edit event"
+        addSaveButton.text = if (editing == null) "Add event" else "Save"
+        addDateRow.visibility = if (editing?.recurring == true) View.GONE else View.VISIBLE
+        for (row in listOf(addRepeatRow, addCalRow)) row.visibility = if (editing == null) View.VISIBLE else View.GONE
         dayOverlay.visibility = View.GONE
         addDate = (date.clone() as Calendar).apply {
             set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
@@ -2189,6 +2343,7 @@ class BoardController(private val baseCtx: Context) {
         }.coerceAtLeast(0)
         refreshAddLabels()
         addOverlay.visibility = View.VISIBLE
+        if (editing != null) return // the keyboard would cover the date and time
         addTitleInput.requestFocus()
         (ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
             .showSoftInput(addTitleInput, InputMethodManager.SHOW_IMPLICIT)
@@ -2204,11 +2359,13 @@ class BoardController(private val baseCtx: Context) {
         addDurLabel.text = when {
             addDurationMins < 60 -> "$addDurationMins min"
             addDurationMins % 60 == 0 -> "${addDurationMins / 60} hour" + (if (addDurationMins > 60) "s" else "")
-            else -> "${addDurationMins / 60}½ hours"
+            addDurationMins % 60 == 30 -> "${addDurationMins / 60}½ hours"
+            else -> "${addDurationMins / 60} h ${addDurationMins % 60} min"
         }
         addAllDayToggle.background = rounded(if (addAllDay) ACCENT else PILL, 18)
         addAllDayToggle.setTextColor(if (addAllDay) Color.WHITE else INK)
-        addTimeRow.visibility = if (addAllDay) View.GONE else View.VISIBLE
+        addTimeRow.visibility = if (addAllDay || addEditing?.recurring == true) View.GONE else View.VISIBLE
+        addRepeatButton.text = addRepeat.label
         val cals = Writers.calendars(ctx)
         if (cals.isEmpty()) {
             addCalButton.text = "none connected"
@@ -2225,13 +2382,19 @@ class BoardController(private val baseCtx: Context) {
         val cals = Writers.calendars(ctx)
         if (cals.isEmpty()) { addMsg.text = "Connect iCloud/CalDAV or Google on the setup page (⚙) first"; return }
         val cal = cals[addCalIndex.coerceIn(cals.indices)]
+        val editing = addEditing
+        val repeat = addRepeat
 
         val startCal = addDate.clone() as Calendar
         val start: Long
         val end: Long
-        if (addAllDay) {
+        if (editing?.recurring == true) {
+            start = editing.start
+            end = editing.end
+        } else if (addAllDay) {
             start = startCal.timeInMillis
-            end = (startCal.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, 1) }.timeInMillis
+            // The form has no end date, so an all-day event keeps its number of days.
+            end = CalDav.addDays(start, if (editing?.allDay == true) CalDav.daysBetween(editing.start, editing.end) else 1)
         } else {
             startCal.set(Calendar.HOUR_OF_DAY, addStartMinutes / 60)
             startCal.set(Calendar.MINUTE, addStartMinutes % 60)
@@ -2240,16 +2403,21 @@ class BoardController(private val baseCtx: Context) {
         }
 
         addBusy = true
-        addMsg.text = "Adding…"
+        addMsg.text = if (editing == null) "Adding…" else "Saving…"
+        val allDay = addAllDay
         hideKeyboard()
         Thread {
             try {
-                Writers.setTarget(ctx, cal.kind, cal.id)
-                Writers.addEvent(ctx, title, start, end, addAllDay)
+                if (editing != null) EventEdits.save(ctx, editing, title, IcsText.Timing(start, end, allDay))
+                else {
+                    Writers.setTarget(ctx, cal.kind, cal.id)
+                    Writers.addEvent(ctx, title, start, end, allDay, repeat)
+                }
                 post {
                     addBusy = false
                     addOverlay.visibility = View.GONE
-                    statusLine = "Added “$title” — waiting for the feed to update"
+                    if (editing != null) events = App.instance.lastEvents
+                    statusLine = if (editing != null) "Saved “$title”" else "Added “$title” — waiting for the feed to update"
                     renderAll()
                     doSync()
                 }
@@ -2302,6 +2470,9 @@ class BoardController(private val baseCtx: Context) {
         detailDeleteBtn = navButton("🗑 Remove") { requirePin { deleteCurrentEvent() } }.apply {
             setTextColor(0xFFE0556A.toInt())
         }
+        detailEditBtn = navButton("Edit") { requirePin { detailEvent?.let { showEditOverlay(it) } } }
+        btnRow.addView(detailEditBtn)
+        btnRow.addView(spacer(dp(8)))
         btnRow.addView(detailDeleteBtn)
         btnRow.addView(spacer(dp(8)))
         btnRow.addView(navButton("Close") { detailOverlay.visibility = View.GONE })
@@ -2333,8 +2504,9 @@ class BoardController(private val baseCtx: Context) {
                         detailTitle.text = "Couldn't remove that"
                         detailBody.text = "“${ev.title}” isn't on a calendar connected here for " +
                             "two-way sync, so the Portal can't delete it. Connect that account under " +
-                            "Settings → Two-way sync, then try again."
+                            "More → Calendars, then try again."
                         detailDeleteBtn.visibility = View.GONE
+                        detailEditBtn.visibility = View.GONE
                         detailOverlay.visibility = View.VISIBLE
                     }
                 }
@@ -2343,19 +2515,21 @@ class BoardController(private val baseCtx: Context) {
     }
 
     private fun showSettingsOverlay() {
-        val url = setupUrl()
-        overlayUrl.text = url
-        overlayQr.setImageBitmap(qrBitmap(url, dp(210)))
+        overlayVersion.text = AppVersion.line(ctx)
+        Thread {
+            AppVersion.refresh()
+            handler.post { overlayVersion.text = AppVersion.line(ctx) }
+        }.start()
         settingsOverlay.visibility = View.VISIBLE
+        refreshSetupCodes()
     }
 
     private fun showDetails(ev: EventInstance) {
         detailEvent = ev
-        // Removable only when it carries a UID and an account that holds it is
-        // connected for two-way sync — otherwise the delete couldn't propagate.
-        val canDelete = ev.uid.isNotEmpty() &&
-            (GoogleCal.isConnected(ctx) || CalDav.isConnected(ctx))
-        detailDeleteBtn.visibility = if (canDelete) View.VISIBLE else View.GONE
+        // Changeable only when it carries a UID and an account that holds it is
+        // connected for two-way sync — otherwise the change couldn't propagate.
+        val canChange = EventEdits.canChange(ctx, ev)
+        for (b in listOf(detailEditBtn, detailDeleteBtn)) b.visibility = if (canChange) View.VISIBLE else View.GONE
         val dayFmt = SimpleDateFormat("EEE, MMM d", Locale.getDefault())
         detailTitle.text = ev.title
         detailBody.text = buildString {
@@ -2774,7 +2948,10 @@ class BoardController(private val baseCtx: Context) {
             clockFmt = timeFormat()
         }
         val time = clockFmt!!.format(now.time)
-        if (clockText.text?.toString() != time) clockText.text = time
+        if (clockText.text?.toString() != time) {
+            clockText.text = time
+            refreshSetupCodes() // once a minute: the pairing code expires while it's on screen
+        }
         val date = dateFmt.format(now.time)
         if (dateText.text?.toString() != date) dateText.text = date
         val stamp = "${now.get(Calendar.YEAR)}-${now.get(Calendar.DAY_OF_YEAR)}"
@@ -2959,6 +3136,10 @@ class BoardController(private val baseCtx: Context) {
         val dayStart = today.timeInMillis
         val dayEnd = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, 1) }.timeInMillis
 
+        val birthday = Birthdays.soon(ctx)
+        birthdayText.text = birthday
+        birthdayText.visibility = if (birthday == null) View.GONE else View.VISIBLE
+
         todayList.removeAllViews()
         val todays = eventsInRange(dayStart, dayEnd)
         if (todays.isEmpty()) {
@@ -3111,6 +3292,23 @@ class BoardController(private val baseCtx: Context) {
     private fun setupUrl(): String =
         "http://" + (wifiIp() ?: "<portal-ip>") + ":" + ConfigServer.PORT
 
+    /** Keeps whichever setup QR is on screen current; redraws only when it changed. */
+    private fun refreshSetupCodes() {
+        if (setupPanel.visibility == View.VISIBLE) showSetupCode(setupUrlText, setupQr, 252)
+        // The first run gets here while the board is still being built.
+        if (::settingsOverlay.isInitialized && settingsOverlay.visibility == View.VISIBLE) showSetupCode(overlayUrl, overlayQr, 210)
+    }
+
+    /** With pairing on, the text includes the code and scanning the QR also pairs the phone. */
+    private fun showSetupCode(label: TextView, qr: ImageView, size: Int) {
+        val url = setupUrl()
+        val code = if (Pairing.required(ctx)) Pairing.code.current() else null
+        val text = if (code == null) url else "$url\nPairing code: " + code.chunked(4).joinToString(" ")
+        if (label.text.toString() == text) return
+        label.text = text
+        qr.setImageBitmap(qrBitmap(if (code == null) url else "$url/pair?code=$code", dp(size)))
+    }
+
     private fun wifiIp(): String? {
         val wm = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
         val ip = wm.connectionInfo?.ipAddress ?: 0
@@ -3142,6 +3340,9 @@ class BoardController(private val baseCtx: Context) {
             "🐕" to "Feed the pet", "🍽️" to "Set the table", "🥣" to "Clear the dishes",
             "🧺" to "Put laundry away", "🧸" to "Tidy your room", "🗑️" to "Take out the trash",
             "🚿" to "Shower", "🎵" to "Practice music", "🪴" to "Water the plants")
+
+        /** 23:45, the last time the routine composer offers. */
+        private const val LAST_QUARTER = 24 * 60 - 15
 
         /** Quick-pick get-ready items for the on-device routine composer. */
         private val ROUTINE_BANK = listOf(

@@ -2,10 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Family Calendar</title>
 <link rel="manifest" href="/manifest.json">
-<meta name="theme-color" content="#f0584c">
+<meta name="theme-color" content="#f4f1ea">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23F0584C'/%3E%3Crect x='16' y='28' width='68' height='56' rx='10' fill='white'/%3E%3Crect x='24' y='42' width='32' height='9' rx='4.5' fill='%232BB3A3'/%3E%3Crect x='24' y='56' width='44' height='9' rx='4.5' fill='%23F2A93B'/%3E%3Crect x='24' y='70' width='24' height='9' rx='4.5' fill='%234FA3E3'/%3E%3C/svg%3E">
@@ -60,8 +60,19 @@
   .row2 { display: flex; align-items: center; gap: 12px; margin: 6px 0 12px; }
   .btnrow { display: flex; gap: 10px; margin-top: 4px; }
   .btnrow button { flex: 1; }
+  button:disabled { opacity: .45; cursor: default; }
   .msgline { min-height: 22px; font-size: 14px; margin-top: 10px; }
   .msgline.ok { color: #2e9e4f; } .msgline.err { color: #d63b2f; }
+
+  .alarmrow { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 15px; color: #333a45; }
+  .alarmrow input { width: 20px; height: 20px; flex: none; margin: 0; }
+  .alarmnote { font-size: 13px; color: #737983; margin: 0 0 10px 30px; }
+  .alarmdays { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px 30px; }
+  .alarmdays button { padding: 8px 10px; font-size: 14px; }
+  .alarmtimes { display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px 8px; align-items: center; margin: 0 0 10px 30px; font-size: 13px; color: #737983; }
+  .alarmtimes input, .choretimes input { width: 100%; min-width: 0; margin: 0; padding: 6px; font-size: 14px; }
+  .choretimes { display: flex; gap: 10px; margin-top: 6px; font-size: 12px; color: #737983; }
+  .choretimes label { flex: 1; min-width: 0; max-width: 130px; margin: 0; font-size: 12px; }
 
   /* ----- setup wizard ----- */
   #wizard {
@@ -93,6 +104,7 @@
   code { background: #efece4; border-radius: 5px; padding: 1px 6px; font-size: 13px; }
   a { color: #f0584c; }
 </style>
+<link rel="stylesheet" href="/app.css">
 </head>
 <body>
   <div id="wizard">
@@ -105,29 +117,13 @@
     <div class="wiz-nav" id="wizNav"></div>
   </div>
 
-  <h1>Family Calendar</h1>
-  <div class="sub">Your family hub, served straight from the Portal</div>
+  <main id="screen"></main>
+  <div id="cards">
 
-  <div id="tabbar" style="display:flex;gap:8px;margin-bottom:16px;">
-    <button data-tabbtn="calendar" onclick="showTab('calendar')" style="flex:1;">Calendar</button>
-    <button data-tabbtn="chores" class="ghost" onclick="showTab('chores')" style="flex:1;">Chores</button>
-    <button data-tabbtn="routines" class="ghost" onclick="showTab('routines')" style="flex:1;">Routines</button>
-    <button data-tabbtn="lists" class="ghost" onclick="showTab('lists')" style="flex:1;">Lists</button>
-    <button data-tabbtn="meals" class="ghost" onclick="showTab('meals')" style="flex:1;">Meals</button>
-    <button data-tabbtn="family" class="ghost" onclick="showTab('family')" style="flex:1;">Family</button>
-    <button data-tabbtn="settings" class="ghost" onclick="showTab('settings')" style="flex:1;">Settings</button>
-  </div>
-
-  <div class="card" data-tab="chores">
-    <strong>Stars this week</strong>
-    <div id="starBox" style="margin-top:8px;"></div>
-  </div>
-
-  <div class="card" data-tab="chores">
-    <strong>Chores</strong>
-    <div id="choreBox" style="margin-top:8px;"></div>
-    <div style="border-top:1px solid #efece4;margin-top:14px;padding-top:12px;">
-      <strong style="font-size:14px;">Add a chore</strong>
+  <div class="cols" data-page="Chores" id="choreBox" hidden></div>
+  <div class="card" data-page="Chores" hidden>
+    <strong class="keep">Add a chore</strong>
+    <div>
       <div id="choreBank" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"></div>
       <div class="row2" style="margin-top:8px;">
         <select id="chIcon" style="margin:0;flex:none;width:84px;">
@@ -144,6 +140,11 @@
           <option value="once">One time</option>
         </select>
       </div>
+      <select id="chTurns" aria-label="Who does it" style="margin:8px 0 0;display:none;">
+        <option value="">Everyone does it</option>
+        <option value="each">Take turns, each time</option>
+        <option value="week">Take turns, weekly</option>
+      </select>
       <div id="chDays" style="display:flex;gap:6px;margin:6px 0 12px;"></div>
       <input type="date" id="chDate" style="display:none;">
       <button style="width:100%;" onclick="addChore()">Add chore</button>
@@ -151,12 +152,24 @@
     <div id="choreMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="routines">
-    <strong>Routines</strong>
-    <div style="font-size:13px;color:#737983;margin:6px 0 10px;">Get-ready checklists for the kids — pack homework, lunch, brush teeth. They tick each one off on the board; everything resets the next morning. No stars, just a tidy list. Turn the board tab on under <strong>Settings → Board tabs</strong>.</div>
-    <div id="routineBox" style="margin-top:8px;"></div>
-    <div style="border-top:1px solid #efece4;margin-top:14px;padding-top:12px;">
-      <strong style="font-size:14px;">Add an item</strong>
+  <div class="card" data-page="Rewards" hidden>
+    <strong>Rewards</strong>
+    <div style="font-size:13px;color:#737983;margin:6px 0 10px;">Things to spend stars on. Tapping 🎁 next to a name on the board asks for one; the stars are held until you say yes or no. The weekly goal isn't affected.</div>
+    <div id="rwRequests"></div>
+    <div id="rwBalances" style="font-size:14px;margin:8px 0;"></div>
+    <div id="rwBox"></div>
+    <div class="row2" style="margin-top:10px;">
+      <input type="text" id="rwTitle" aria-label="Reward" placeholder="e.g. Pick the film" autocomplete="off" style="margin:0;flex:1;min-width:0;">
+      <input type="number" id="rwCost" aria-label="Cost in stars" placeholder="Stars" min="1" max="999" style="margin:0;flex:none;width:92px;">
+      <button style="flex:none;" onclick="addReward()">Add</button>
+    </div>
+    <div id="rwMsg" class="msgline"></div>
+  </div>
+
+  <div class="cols" data-page="Routines" id="routineBox" hidden></div>
+  <div class="card" data-page="Routines" hidden>
+    <strong id="rtForm" class="keep" style="scroll-margin-top:16px;">Add an item</strong>
+    <div>
       <div id="routineBank" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"></div>
       <div class="row2" style="margin-top:8px;">
         <select id="rtIcon" style="margin:0;flex:none;width:84px;">
@@ -169,10 +182,11 @@
       <div id="rtMembers" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;"></div>
       <div class="row2">
         <label style="flex:none;">When</label>
-        <select id="rtSection" style="margin:0;">
+        <select id="rtSection" style="margin:0;" onchange="renderRoutineSchedule()">
           <option value="morning">☀️ Morning</option>
           <option value="afternoon">🌤️ Afternoon</option>
           <option value="evening">🌙 Evening</option>
+          <option value="fixed">🕒 Fixed time</option>
           <option value="anytime">🔁 Anytime</option>
         </select>
         <select id="rtMode" style="margin:0;" onchange="renderRoutineSchedule()">
@@ -180,23 +194,48 @@
           <option value="once">One time</option>
         </select>
       </div>
+      <div id="rtTimes" style="display:none;">
+        <div class="row2">
+          <label style="flex:none;">From</label><input type="time" id="rtStart" aria-label="Start time" style="margin:0;">
+          <label style="flex:none;">to</label><input type="time" id="rtEnd" aria-label="End time" style="margin:0;">
+        </div>
+        <div style="font-size:13px;color:#737983;margin:6px 0;">Rings at the start time, if routine alarms are on.</div>
+      </div>
       <div id="rtDays" style="display:flex;gap:6px;margin:6px 0 12px;"></div>
       <input type="date" id="rtDate" style="display:none;">
-      <button style="width:100%;" onclick="addRoutine()">Add item</button>
+      <button id="rtSave" style="width:100%;" onclick="saveRoutine()">Add item</button>
+      <button id="rtCancel" class="ghost" style="width:100%;margin-top:8px;display:none;" onclick="endRoutineEdit()">Cancel</button>
     </div>
     <div id="routineMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="lists">
-    <div id="pageLists"></div>
-    <div class="row2" style="margin-top:8px;">
-      <input type="text" id="newListName" placeholder="New list name" autocomplete="off" style="margin:0;">
-      <button onclick="addListP()" style="flex:none;">Add list</button>
+  <div class="card" data-page="Shop" hidden id="shopCard" inert>
+    <strong>Your shops</strong>
+    <div style="font-size:13px;color:#737983;margin:6px 0 10px;">Put each shop's aisles in the order you walk them, then choose the shop on a list to sort it.</div>
+    <div class="row2">
+      <select id="shopPick" aria-label="Shop" style="margin:0;flex:1;min-width:0;" onchange="shopId = this.value; applyShops(shops)"></select>
+      <button class="ghost" style="flex:none;" onclick="addShop()">+ Shop</button>
     </div>
-    <div id="listsMsg" class="msgline"></div>
+    <label for="shopName">Shop name</label>
+    <input type="text" id="shopName" autocomplete="off" maxlength="40">
+    <img id="mapImg" alt="Store map" style="display:none;width:100%;border-radius:12px;margin-bottom:8px;" onclick="window.open(this.src)">
+    <label for="mapFile">Store map or aisle signs (photo)</label>
+    <input type="file" id="mapFile" accept="image/*" style="font-size:13px;" onchange="uploadMap(this)">
+    <div class="btnrow" id="mapBtns" style="display:none;margin-bottom:10px;">
+      <button class="ghost" id="mapRead" onclick="readMap()">✨ Read the aisles from it</button>
+      <button class="ghost" onclick="setMap('')">Remove photo</button>
+    </div>
+    <div id="aisleBox"></div>
+    <div class="btnrow" style="margin-top:10px;">
+      <button class="ghost" onclick="aisles.push({name:'', words:[]}); renderAisles()">+ Add aisle</button>
+      <button class="ghost" onclick="if (confirm('Go back to the standard aisles? Your changes to them will be lost.')) aisleAct({action:'reset', shopId}, 'Standard aisles restored')">Reset</button>
+      <button onclick="aisleAct({action:'save', shopId, name: document.getElementById('shopName').value, aisles, base: savedAisles}, 'Saved ✓')">Save shop</button>
+    </div>
+    <button class="ghost" id="shopDelete" style="width:100%;margin-top:10px;" onclick="removeShop()">Remove this shop</button>
+    <div id="aisleMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="meals" id="aiMealCard" style="display:none;">
+  <div class="card" data-page="Meals" hidden id="aiMealCard" style="display:none;">
     <strong>✨ Plan a meal</strong>
     <div style="font-size:13px;color:#737983;margin:6px 0 8px;">Name a dish — AI writes the recipe, puts it on the calendar, and makes a dedicated shopping list for it (named after the recipe) so everyone can check off what's already in the pantry.</div>
     <input type="text" id="aiMealDish" placeholder="e.g. sheet-pan fajitas" autocomplete="off">
@@ -215,14 +254,14 @@
     <div id="aiMealMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="meals">
+  <div class="card" data-page="Meals" hidden>
     <strong>This week's meals</strong>
     <div style="font-size:13px;color:#737983;margin:6px 0 8px;">Type a meal and press Enter — start with a recipe's exact name to link it. The board's Meals tab shows the week.</div>
     <div id="mealPlan"></div>
     <div id="mealMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="meals">
+  <div class="card" data-page="Meals" hidden>
     <strong>Recipe box</strong>
     <div id="recipeBox" style="margin-top:8px;"></div>
     <div style="border-top:1px solid #efece4;margin-top:12px;padding-top:12px;">
@@ -238,7 +277,7 @@
     <div id="recipeMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="family">
+  <div class="card" data-page="People" hidden>
     <strong>Family members</strong>
     <div style="font-size:13px;color:#737983;margin:6px 0 10px;">Members power chores, stars and color coding across the board. Started from your calendar names — edit freely.</div>
     <div style="font-size:12px;color:#a3a8b0;margin-bottom:4px;">The optional PIN means only that person (or a parent with the kid-lock PIN) can check off their chores on the board.</div>
@@ -250,10 +289,29 @@
     <div id="memMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="calendar">
-    <strong>Add an event</strong>
+  <div class="card" data-page="Birthdays" hidden>
+    <strong>Birthdays</strong>
+    <div style="font-size:13px;color:#737983;margin:6px 0 10px;">Shown on the calendar every year, with a countdown on the board for the last 30 days.</div>
+    <div id="bdBox"></div>
+    <label for="bdName">Name</label>
+    <input type="text" id="bdName" placeholder="e.g. Grandma" autocomplete="off">
+    <div class="row2">
+      <div style="flex:1;">
+        <label for="bdDate">Date of birth</label>
+        <input type="date" id="bdDate">
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:14px;color:#333a45;margin-top:14px;white-space:nowrap;">
+        <input type="checkbox" id="bdAge" checked style="width:20px;height:20px;flex:none;"> Show age
+      </label>
+    </div>
+    <button style="width:100%;" onclick="addBirthday()">Add birthday</button>
+    <div id="bdMsg" class="msgline"></div>
+  </div>
+
+  <div class="card" data-page="Event" hidden id="eventCard">
+    <strong id="evHeading">Add an event</strong>
     <div id="eventOff" style="color:#737983;font-size:14px;margin-top:8px;">
-      Connect iCloud, CalDAV or Google (Settings → Two-way sync) to add events from this page — they sync back to the family calendar on everyone's devices.
+      Connect iCloud, CalDAV or Google (More → Calendars) to add events from this page — they sync back to the family calendar on everyone's devices.
     </div>
     <div id="eventForm" style="display:none;">
       <label for="evTitle">What</label>
@@ -283,14 +341,39 @@
           </select>
         </div>
       </div>
-      <label for="evCal">Calendar</label>
-      <select id="evCal" onchange="pickTarget()"></select>
-      <button style="width:100%;" onclick="addEvent()">Add to calendar</button>
+      <div id="evNewOnly">
+        <label for="evRepeat">Repeats</label>
+        <select id="evRepeat">
+          <option value="">Doesn't repeat</option>
+          <option value="daily">Every day</option>
+          <option value="weekly">Every week</option>
+          <option value="fortnightly">Every 2 weeks</option>
+          <option value="monthly">Every month</option>
+          <option value="yearly">Every year</option>
+        </select>
+        <label for="evCal">Calendar</label>
+        <select id="evCal" onchange="pickTarget()"></select>
+      </div>
+      <button style="width:100%;" id="evSave" onclick="addEvent()">Add to calendar</button>
+      <button class="ghost" style="width:100%;margin-top:8px;display:none;" id="evRemove" onclick="removeEvent()">Remove this event</button>
       <div id="evMsg" class="msgline"></div>
     </div>
   </div>
 
-  <div class="card" data-tab="calendar" id="aiImportCard" style="display:none;">
+  <div class="card" data-page="Timers" hidden>
+    <strong>Timers</strong>
+    <div style="font-size:13px;color:#737983;margin:6px 0 10px;">Count down on the Portal and ring there. They work even with the event alarm turned off.</div>
+    <div id="tmBox"></div>
+    <div class="row2">
+      <input type="text" id="tmLabel" aria-label="What for" placeholder="e.g. Homework" autocomplete="off" maxlength="40" style="margin:0;flex:1;min-width:0;">
+      <input type="number" id="tmMins" aria-label="Minutes" value="10" min="1" max="1440" style="margin:0;flex:none;width:76px;">
+      <span class="unit">min</span>
+      <button style="flex:none;" onclick="timerAct({action:'start', label:document.getElementById('tmLabel').value, minutes:+document.getElementById('tmMins').value || 0})">Start</button>
+    </div>
+    <div id="tmMsg" class="msgline"></div>
+  </div>
+
+  <div class="card" data-page="Event" hidden id="aiImportCard" style="display:none;">
     <strong>✨ Smart import</strong>
     <div style="font-size:13px;color:#737983;margin:6px 0 8px;">Paste an email or schedule, or snap a photo of a flyer — AI proposes events, list items and chores, and nothing is added until you confirm.</div>
     <textarea id="aiText" placeholder="Paste text here (optional if you attach a photo)"></textarea>
@@ -302,16 +385,18 @@
     <div id="aiImpMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="calendar">
+  <div class="card" data-page="Calendars" hidden>
+    <strong>Your calendars</strong>
     <div id="list"></div>
+    <button class="ghost" style="width:100%;margin-top:8px;" onclick="syncNow()">Sync the Portal now</button>
   </div>
 
-  <div class="card" data-tab="calendar">
+  <div class="card" data-page="Calendars" hidden>
     <strong>Add a calendar</strong>
-    <div style="font-size:13px;color:#737983;margin:6px 0 4px;">On Nextcloud, Radicale, Fastmail or another CalDAV server — or iCloud with an app-specific password? Connect the account under Settings → Two-way sync and pick its calendars there; no link needed.</div>
+    <div style="font-size:13px;color:#737983;margin:6px 0 4px;">On Nextcloud, Radicale, Fastmail or another CalDAV server — or iCloud with an app-specific password? Connect the account under Two-way sync on this page and pick its calendars there; no link needed.</div>
     <label for="name">Person / calendar name</label>
     <input type="text" id="name" placeholder="e.g. Moshe" autocomplete="off">
-    <label for="url">Calendar link (Google secret address or Apple public link — how-to below)</label>
+    <label for="url">Calendar link (Google secret address or Apple public link; the steps are on this page)</label>
     <input type="url" id="url" placeholder="https://… or webcal://…" autocomplete="off">
     <div class="row2">
       <label for="color">Color</label>
@@ -336,7 +421,7 @@
     </div>
   </div>
 
-  <div class="card" data-tab="settings">
+  <div class="card" data-page="Screen" hidden>
     <strong>Idle screen</strong>
     <div style="font-size:13px;color:#737983;margin:6px 0 10px;">What the Portal does when no one's touched the board for a while.</div>
     <label style="display:flex;align-items:flex-start;gap:10px;font-size:15px;color:#333a45;margin-bottom:10px;">
@@ -356,7 +441,7 @@
     <div id="ssNote" style="color:#8b949e;font-size:13px;margin-top:10px;"></div>
   </div>
 
-  <div class="card" data-tab="settings">
+  <div class="card" data-page="Portals" hidden>
     <strong>Sync across Portals</strong>
     <div style="font-size:13px;color:#737983;margin:6px 0 10px;">Keep chores, stars, lists, meals and family members in step across every Portal in the house — over your Wi-Fi, no account needed. Pick one Portal as the hub; set the others to follow it.</div>
     <label style="display:flex;align-items:flex-start;gap:10px;font-size:15px;color:#333a45;margin-bottom:10px;">
@@ -375,6 +460,14 @@
       <div id="syncDiscovered" style="font-size:13px;color:#737983;margin-bottom:6px;"></div>
       <label style="font-size:13px;color:#737983;">Hub address (leave blank to auto-find)</label>
       <input type="text" id="syncHub" placeholder="192.168.1.42" onchange="saveSync()" style="width:100%;">
+      <div id="syncLocked" style="display:none;margin-top:10px;">
+        <label style="font-size:13px;color:#b3402f;">The hub only talks to paired devices. Tap ⚙ Settings on the hub and enter its pairing code:</label>
+        <div class="row2">
+          <input type="text" id="syncCode" placeholder="1234 5678" inputmode="numeric" autocomplete="off" style="margin:0;">
+          <button class="ghost" style="flex:none;" onclick="pairHub()">Pair</button>
+        </div>
+        <div style="font-size:12px;color:#8b949e;margin-top:4px;">Pairing also locks this Portal's page to paired phones, because it can then read and change the hub's data. This phone stays paired.</div>
+      </div>
       <label style="display:flex;align-items:center;gap:10px;font-size:14px;margin-top:12px;">
         <input type="checkbox" id="syncMirror" onchange="saveSync()" style="width:20px;height:20px;flex:none;">
         Also mirror the hub's calendars &amp; settings
@@ -385,7 +478,60 @@
     <div id="syncMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="settings">
+  <div class="card" data-page="Alarms" hidden>
+    <strong>Event alarm</strong>
+    <label style="display:flex;align-items:center;gap:10px;margin-top:10px;font-size:15px;color:#333a45;">
+      <input type="checkbox" id="alarmToggle" onchange="postAlarm({enabled: this.checked})" style="width:22px;height:22px;flex:none;">
+      Sound an alarm when something is due
+    </label>
+    <div style="color:#8b949e;font-size:13px;margin-top:8px;">Rings when a calendar event starts, until someone taps Stop on the Portal or here. All-day events stay quiet. Applies to this Portal only.</div>
+    <div id="alarmOpts" style="display:none;font-size:15px;color:#333a45;margin-top:14px;">
+      <label style="display:flex;align-items:center;gap:10px;">Stop by itself after
+        <select id="alarmMax" onchange="setAlarm({maxMinutes: +this.value})" style="margin:0;width:auto;">
+          <option value="1">1 minute</option><option value="5">5 minutes</option>
+          <option value="10">10 minutes</option><option value="30">30 minutes</option>
+          <option value="0">Never</option>
+        </select>
+      </label>
+      <div style="font-weight:600;margin:16px 0 8px;">Calendars</div>
+      <div id="alarmCals"></div>
+      <div style="font-weight:600;margin:16px 0 8px;">Ring for events</div>
+      <div id="alarmLeads" style="display:flex;flex-wrap:wrap;gap:4px 16px;"></div>
+      <div style="margin:12px 0 10px;"><label style="display:inline;font-size:15px;color:#333a45;">Snooze for
+        <select id="alarmSnooze" onchange="setAlarm({snoozeMinutes: +this.value})" style="margin:0 0 0 6px;width:auto;">
+          <option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option>
+        </select></label></div>
+      <div style="font-weight:600;margin:16px 0 8px;">Chores and routines</div>
+      <div class="alarmnote" style="margin-left:0;">Ring when it's time to start, when it should be done, or both: fill in the times you want and clear the rest. Anything already ticked off stays quiet.</div>
+      <label class="alarmrow"><input type="checkbox" id="alarmChores" onchange="setAlarm({chores: this.checked})"> Chores</label>
+      <div id="alarmChoresNote" class="alarmnote"></div>
+      <label class="alarmrow"><input type="checkbox" id="alarmRoutines" onchange="setAlarm({routines: this.checked})"> Routines</label>
+      <div id="alarmRoutineTimes">
+        <div id="alarmDays" class="alarmdays" role="group" aria-label="Day the times are for"></div>
+        <div id="alarmTimes" class="alarmtimes"></div>
+        <div id="alarmDayNote" class="alarmnote"></div>
+      </div>
+      <div id="alarmRoutinesNote" class="alarmnote"></div>
+      <div id="alarmWho">
+        <div style="font-weight:600;margin:16px 0 8px;">Whose chores and routines</div>
+        <div id="alarmMembers"></div>
+        <div class="alarmnote" style="margin-left:0;">Those assigned to anyone always ring.</div>
+      </div>
+    </div>
+    <div id="alarmNext" style="font-size:14px;color:#4d535e;margin:8px 0;"></div>
+    <div id="alarmPerm" style="display:none;font-size:13px;color:#4d535e;margin:8px 0;">
+      <strong>One more step:</strong> so the Stop button can appear while another app or the screensaver is showing, let PortalHub display over other apps.
+      <button class="ghost" style="width:100%;margin-top:8px;" onclick="postAlarm({action:'permission'})">Open that setting on the Portal</button>
+    </div>
+    <div class="row2">
+      <button class="ghost" onclick="postAlarm({action:'test'})">Test alarm</button>
+      <button class="ghost" id="alarmSnoozeNow" onclick="postAlarm({action:'snooze'})">Snooze</button>
+      <button class="ghost" onclick="postAlarm({action:'stop'})">Stop</button>
+    </div>
+    <div id="alarmMsg" class="msgline"></div>
+  </div>
+
+  <div class="card" data-page="Screen" hidden>
     <strong>Chore celebrations</strong>
     <label class="switchrow" style="display:flex;align-items:center;gap:10px;margin-top:10px;font-size:15px;color:#333a45;">
       <input type="checkbox" id="fxToggle" onchange="toggleEffects()" style="width:22px;height:22px;flex:none;">
@@ -394,7 +540,7 @@
     <div style="color:#8b949e;font-size:13px;margin-top:8px;">An extra-big celebration plays when a kid reaches their weekly star goal.</div>
   </div>
 
-  <div class="card" data-tab="settings">
+  <div class="card" data-page="AI" hidden>
     <strong>AI features <span style="font-size:12px;color:#737983;">(Gemini, optional)</span></strong>
     <label style="display:flex;align-items:center;gap:10px;font-size:15px;margin-top:10px;">
       <input type="checkbox" id="aiToggle" onchange="aiSetEnabled()" style="width:22px;height:22px;flex:none;">
@@ -414,8 +560,8 @@
     <div id="aiMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="settings">
-    <strong>Board tabs</strong>
+  <div class="card" data-page="Tabs" hidden>
+    <strong>Portal tabs</strong>
     <div style="font-size:13px;color:#737983;margin:6px 0 10px;">Switch off what your family doesn't use — the tab disappears from the Portal.</div>
     <div id="featRow" style="display:flex;flex-direction:column;gap:10px;">
       <label style="display:flex;align-items:center;gap:10px;font-size:15px;"><input type="checkbox" id="featChores" onchange="setFeatures()" style="width:20px;height:20px;flex:none;"> Chores &amp; stars</label>
@@ -426,7 +572,7 @@
     <div id="featMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="settings">
+  <div class="card" data-page="Lock" hidden>
     <strong>Kid lock</strong>
     <div id="pinStatus" style="font-size:14px;color:#4d535e;margin:8px 0;"></div>
     <div class="row2">
@@ -439,7 +585,18 @@
     <div id="pinMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="settings">
+  <div class="card" data-page="Lock" hidden>
+    <strong>Paired phones</strong>
+    <label class="switchrow" style="display:flex;align-items:center;gap:10px;margin-top:10px;font-size:15px;color:#333a45;">
+      <input type="checkbox" id="pairToggle" onchange="setPairing(this.checked)" style="width:22px;height:22px;flex:none;">
+      Only let paired phones use this page
+    </label>
+    <div style="font-size:13px;color:#737983;margin-top:8px;">Off, anyone on your Wi-Fi can open this page, and the backup code on it includes your accounts. On, a phone has to scan the code on the Portal once: tap <strong>⚙ Settings</strong> on the board to show it.</div>
+    <div id="pairList"></div>
+    <div id="pairMsg" class="msgline"></div>
+  </div>
+
+  <div class="card" data-page="Screen" hidden>
     <strong>Weather</strong>
     <div id="wxStatus" style="font-size:14px;color:#4d535e;margin:8px 0;"></div>
     <div class="row2">
@@ -456,17 +613,17 @@
     <div id="wxMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="settings">
+  <div class="card" data-page="Screen" hidden>
     <strong>Display size <span id="scaleVal" style="color:#f0584c;"></span></strong>
     <input type="range" id="scaleSlider" min="70" max="160" step="5"
            style="width:100%;margin-top:12px;accent-color:#f0584c;">
-    <div style="display:flex;justify-content:space-between;font-size:12px;color:#9aa0a8;">
-      <span>70%</span><span>100%</span><span>160%</span>
+    <div style="display:flex;justify-content:space-between;position:relative;font-size:12px;color:#9aa0a8;">
+      <span>70%</span><span style="position:absolute;left:calc(8px + (100% - 16px) / 3);transform:translateX(-50%);">100%</span><span>160%</span>
     </div>
     <div style="font-size:13px;color:#737983;margin-top:8px;">Watch the Portal while you drag — it zooms live, then sharpens when you let go. 100% suits the Portal+; the 10″ Portal usually looks best at 110–125%.</div>
   </div>
 
-  <div class="card" data-tab="settings">
+  <div class="card" data-page="Screen" hidden>
     <strong>Board layout</strong>
     <label for="weekStart" style="margin-top:10px;">Week starts on</label>
     <select id="weekStart" style="width:100%;" onchange="saveLayout()">
@@ -503,7 +660,56 @@
     <div id="layoutMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="settings">
+  <div class="card" data-page="Backup" hidden>
+    <strong>Cloud backup</strong>
+    <p style="font-size:13px;color:#737983;margin:6px 0 10px;">Saves everything on this Portal to your own Google Drive, encrypted with your password. The last 7 versions are kept. Calendar events aren't included: they already live in Google or iCloud.</p>
+    <div id="bkStatus" style="font-size:14px;"></div>
+
+    <label for="bkPass" id="bkPassLabel" class="step">1. Choose a backup password</label>
+    <div class="row2">
+      <input type="text" id="bkPass" placeholder="At least 8 characters" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" style="margin:0;flex:1;min-width:0;">
+      <button class="ghost" style="flex:none;" onclick="bkSetPass()">Save</button>
+    </div>
+    <div style="font-size:13px;color:#b3402f;margin-top:6px;">Write it down. Without it a backup can't be opened, by anyone.</div>
+
+    <div id="bkDriveBox" style="margin-top:14px;">
+      <div class="step">2. Allow Google Drive</div>
+      <div id="bkNeedGoogle" style="font-size:13px;color:#737983;margin-top:4px;">Connect Google Calendar under Two-way sync first.</div>
+      <div id="bkAllow">
+        <div style="font-size:13px;color:#737983;margin:4px 0 8px;">Turn on the <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">Google Drive API</a> in the Google Cloud project you made for the calendar, then sign in once more. PortalHub can only see files it made itself.</div>
+        <button class="ghost" style="width:100%;" onclick="bkBegin()">Get sign-in link</button>
+        <div id="bkStep2" style="display:none;font-size:14px;margin-top:10px;">
+          <a id="bkAuthLink" href="#" target="_blank" rel="noopener"><strong>Sign in with Google</strong></a>, then copy the full address of the "site can't be reached" page and paste it here:
+          <input type="text" id="bkCode" placeholder="http://localhost:8090/oauth?code=…" autocomplete="off">
+          <button class="ghost" style="width:100%;" onclick="bkFinish()">Finish</button>
+        </div>
+      </div>
+    </div>
+
+    <label for="bkEvery" class="step">3. Back up</label>
+    <select id="bkEvery" style="width:100%;" onchange="bkPost({every:this.value}, '✓ Saved')">
+      <option value="off">Off</option><option value="daily">Every night</option><option value="weekly">Every week</option>
+    </select>
+    <button style="width:100%;margin-top:10px;" id="bkNow" onclick="bkPost({now:true}, '✓ Backed up')">Back up now</button>
+    <div id="bkMsg" class="msgline"></div>
+
+    <details>
+      <summary>Restore a backup</summary>
+      <div style="font-size:13px;color:#737983;margin:8px 0;">Replaces this Portal's calendars, members, chores, lists, meals and settings. What's here now is kept until the next restore, so you can undo it. Lists linked to Google Tasks go back to what Google has.</div>
+      <button class="ghost" style="width:100%;" onclick="bkLoadCopies()">Show backups in Google Drive</button>
+      <select id="bkCopies" onchange="document.getElementById('bkFile').value=''" aria-label="Backup to restore" style="width:100%;margin-top:8px;display:none;"></select>
+      <label for="bkFile">…or a downloaded backup file</label>
+      <input type="file" id="bkFile" onchange="document.getElementById('bkCopies').value=''" style="display:block;width:100%;margin:6px 0 10px;">
+      <label for="bkRestorePass">Password for that backup</label>
+      <input type="password" id="bkRestorePass" autocomplete="off">
+      <button class="ghost" style="width:100%;" onclick="bkRestore()">Restore</button>
+      <button class="ghost" id="bkUndo" style="width:100%;margin-top:8px;display:none;" onclick="bkUndoRestore()">Undo the last restore</button>
+      <div id="bkRestoreMsg" class="msgline"></div>
+    </details>
+    <button class="ghost" id="bkDownload" style="width:100%;margin-top:10px;" onclick="location.href='/api/backup/file'">Download an encrypted backup file</button>
+  </div>
+
+  <div class="card" data-page="Portals" hidden>
     <strong>Backup &amp; copy to another Portal</strong>
     <p style="font-size:13px;color:#737983;margin:6px 0 10px;">Export everything — calendars, members, chores, lists, meals, layout, <em>and</em> your connected accounts &amp; API key — as one code. Paste it into another Portal's setup page to clone this one. The code contains credentials, so treat it like a password.</p>
     <button class="ghost" style="width:100%;" onclick="exportConfig()">Export this Portal's config</button>
@@ -512,7 +718,7 @@
     <div id="cfgMsg" class="msgline"></div>
   </div>
 
-  <div class="card" data-tab="settings">
+  <div class="card" data-page="Calendars" hidden>
     <strong>Two-way sync</strong>
     <p style="font-size:13px;color:#737983;margin:6px 0 10px;">Connect an account so events can be added from this page. Events are created in the real calendar, so they sync to everyone's devices. A CalDAV account can also feed its calendars straight to the board.</p>
 
@@ -568,13 +774,13 @@
     <div id="gMsg" class="msgline"></div>
   </div>
 
-  <div class="btnrow" data-tab="settings">
-    <button class="ghost" onclick="syncNow()">Sync the Portal now</button>
-    <button class="ghost" onclick="showWizard()">Run setup wizard</button>
+  <div class="card" data-page="Version" hidden>
+    <strong>Version</strong>
+    <div id="verBox" style="font-size:15px;line-height:1.6;margin-top:6px;">Checking…</div>
   </div>
-  <div id="msg" class="msgline"></div>
+  <button class="ghost" data-page="Help" hidden onclick="showWizard()">Run the setup guide again</button>
 
-  <div class="card" data-tab="calendar">
+  <div class="card" data-page="Calendars" hidden>
     <details>
       <summary>Google Calendar — get the secret address</summary>
       <p style="font-size:14px;color:#4d535e;margin:8px 0 6px;"><strong>Do it all on a computer</strong> — this page works there too, so the long link never has to touch your phone:</p>
@@ -614,9 +820,10 @@
       <ol>
         <li>These links give read-only access to the calendar — treat them like passwords and only paste them here.</li>
         <li>There's no way to fetch the link automatically: neither Google nor Apple exposes it to other apps — each person copies theirs once, then it syncs forever.</li>
-        <li>New events appear on the Portal within ~15 minutes (Google/Apple can also take a few minutes to publish changes). Use “Sync now” to pull immediately.</li>
+        <li>New events appear on the Portal within ~15 minutes (Google/Apple can also take a few minutes to publish changes). Use “Sync the Portal now” to pull immediately.</li>
       </ol>
     </details>
+  </div>
   </div>
 
 <script>
@@ -726,17 +933,17 @@ function cancelEdit(){ editing = -1; render(); }
 
 function show(id, text, ok){
   const el = document.getElementById(id);
+  if (!el) return; // its panel or step has closed
   el.textContent = text; el.className = 'msgline ' + (ok ? 'ok' : 'err');
   if (ok) setTimeout(()=>{ if(el.textContent===text) el.textContent=''; }, 6000);
 }
-function msg(text, ok){ show('msg', text, ok); }
+function msg(text){ toast(text); }
 
 // The Portal's current calendar list. Throws unless it really is a list (an error page or an
 // {"error":…} object must never become the model that save() posts back).
 async function fetchFeeds(){
-  const r = await fetch('/api/config');
-  const list = await r.json();
-  if (!r.ok || !Array.isArray(list)) throw new Error((list && list.error) || 'unexpected reply (HTTP ' + r.status + ')');
+  const list = await call('/api/config');
+  if (!Array.isArray(list)) throw new Error('unexpected reply');
   return list;
 }
 
@@ -753,9 +960,7 @@ async function load(){
 async function save(){
   // This posts the WHOLE list, replacing what the Portal has: never do it before the list was read.
   if (!feedsLoaded) throw new Error('Your calendars have not loaded yet — reload the page and try again');
-  const r = await fetch('/api/config', {method:'POST', body: JSON.stringify(feeds)});
-  const body = await r.json().catch(()=>({}));
-  if (!r.ok) throw new Error(body.error || 'save failed');
+  await call('/api/config', feeds);
 }
 
 function normalizeUrl(raw){
@@ -775,9 +980,7 @@ async function addCal(){
   if (!/^https?:\/\//.test(url)) return msg('Paste the full calendar link (https:// or webcal://)', false);
   msg('Checking the link…', true);
   try {
-    const r = await fetch('/api/validate', {method:'POST', body: JSON.stringify({url})});
-    const body = await r.json();
-    if (!r.ok) throw new Error(body.error || 'check failed');
+    const body = await call('/api/validate', {url});
     feeds.push({name, color, url, kind: document.getElementById('calKind').value,
                 text: document.getElementById('calText').value});
     await save();
@@ -817,10 +1020,6 @@ async function removeCal(i){
   catch(e){ feeds.splice(i,0,removed); editing = wasEditing; msg(e.message, false); }
 }
 
-async function syncNow(){
-  try { await fetch('/api/sync', {method:'POST'}); msg('Sync started', true); }
-  catch(e){ msg(e.message, false); }
-}
 
 function applySaverStatus(st){
   document.querySelectorAll('input[name=ssMode]').forEach(r => r.checked = (r.value === st.mode));
@@ -833,7 +1032,7 @@ function applySaverStatus(st){
 }
 
 async function loadSaver(){
-  try { applySaverStatus(await (await fetch('/api/screensaver')).json()); }
+  try { applySaverStatus(await call('/api/screensaver')); }
   catch(e){ /* page still usable without it */ }
 }
 
@@ -844,9 +1043,7 @@ async function saveSaver(){
   if (mode) body.mode = mode.value;
   if (!isNaN(mins)) body.yieldMinutes = mins;
   try {
-    const r = await fetch('/api/screensaver', {method:'POST', body: JSON.stringify(body)});
-    const st = await r.json();
-    if (!r.ok) throw new Error(st.error || 'failed');
+    const st = await call('/api/screensaver', body);
     applySaverStatus(st);
     msg('Idle screen updated', true);
   } catch(e){ msg(e.message, false); loadSaver(); }
@@ -854,7 +1051,7 @@ async function saveSaver(){
 
 async function loadFeatures(){
   try {
-    const f = await (await fetch('/api/features')).json();
+    const f = await call('/api/features');
     document.getElementById('featChores').checked = f.chores;
     document.getElementById('featLists').checked = f.lists;
     document.getElementById('featMeals').checked = f.meals;
@@ -870,20 +1067,18 @@ async function setFeatures(){
     routines: document.getElementById('featRoutines').checked,
   };
   try {
-    const r = await fetch('/api/features', {method:'POST', body: JSON.stringify(body)});
-    const f = await r.json();
-    if (!r.ok) throw new Error(f.error || 'failed');
+    const f = await call('/api/features', body);
     document.getElementById('featChores').checked = f.chores;
     document.getElementById('featLists').checked = f.lists;
     document.getElementById('featMeals').checked = f.meals;
     document.getElementById('featRoutines').checked = f.routines;
-    show('featMsg', 'Board tabs updated', true);
+    show('featMsg', 'Portal tabs updated', true);
   } catch(e){ show('featMsg', e.message, false); loadFeatures(); }
 }
 
 async function loadEffects(){
   try {
-    const st = await (await fetch('/api/effects')).json();
+    const st = await call('/api/effects');
     document.getElementById('fxToggle').checked = st.enabled;
   } catch(e){ /* page still usable without it */ }
 }
@@ -891,14 +1086,98 @@ async function loadEffects(){
 async function toggleEffects(){
   const t = document.getElementById('fxToggle');
   try {
-    const r = await fetch('/api/effects', {method:'POST', body: JSON.stringify({enabled: t.checked})});
-    const body = await r.json();
-    if (!r.ok) throw new Error(body.error || 'failed');
+    const body = await call('/api/effects', {enabled: t.checked});
     msg(t.checked ? 'Celebrations on' : 'Celebrations off', true);
   } catch(e){ t.checked = !t.checked; msg(e.message, false); }
 }
 
+// Browsers save a time after each typed digit, and a meal as the next one is being typed: redrawing
+// the fields then would cut the typing short.
+function typingIn(boxId){
+  const a = document.activeElement;
+  return !!a && a.matches('input') && document.getElementById(boxId).contains(a);
+}
+
+function applyAlarm(st){
+  document.getElementById('alarmToggle').checked = st.enabled;
+  document.getElementById('alarmPerm').style.display = st.needsPermission ? 'block' : 'none';
+  document.getElementById('alarmOpts').style.display = st.enabled ? 'block' : 'none';
+  document.getElementById('alarmSnoozeNow').style.display = st.enabled ? '' : 'none';
+  const s = st.settings, el = id => document.getElementById(id);
+  el('alarmMax').value = String(s.maxMinutes);
+  const boxes = (list, key) => list.map(x =>
+    `<label class="alarmrow"><input type="checkbox" data-${key}="${esc(x.id)}" ${x.on ? 'checked' : ''}
+      onchange="setAlarmOff('${key}')"> ${esc(x.name)}</label>`).join('');
+  el('alarmSnooze').value = String(s.snoozeMinutes);
+  el('alarmLeads').innerHTML = [[0,'At the start'],[5,'5 min before'],[10,'10 min before'],[15,'15 min before'],[30,'30 min before'],[60,'1 hour before'],[1440,'1 day before']].map(([v, t]) =>
+    `<label class="alarmrow"><input type="checkbox" data-lead="${v}" ${s.leads.includes(v) ? 'checked' : ''}
+      onchange="setAlarm({leads: [...document.querySelectorAll('[data-lead]:checked')].map(x => +x.dataset.lead)})"> ${t}</label>`).join('');
+  el('alarmCals').innerHTML = boxes(s.calendars, 'cal') || '<div class="alarmnote" style="margin-left:0;">No calendars yet.</div>';
+  el('alarmMembers').innerHTML = boxes(s.members, 'who');
+  el('alarmChores').checked = s.chores;
+  el('alarmRoutines').checked = s.routines;
+  el('alarmChoresNote').textContent = s.choresTab ? 'Set the times under each chore on the Chores page.' : 'The Chores tab is off, so these stay quiet.';
+  el('alarmRoutinesNote').textContent = s.routinesTab ? '' : 'The Routines tab is off, so these stay quiet.';
+  el('alarmRoutineTimes').style.display = s.routines ? 'block' : 'none';
+  alarmTimes = s;
+  if (!typingIn('alarmTimes')) drawAlarmTimes();
+  el('alarmWho').style.display = (s.chores || s.routines) && s.members.length ? 'block' : 'none';
+  document.getElementById('alarmNext').textContent = !st.enabled ? '' :
+    st.nextAt ? 'Next: ' + st.nextTitle + ' — ' + new Date(st.nextAt).toLocaleString([],
+      {weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}) :
+    'Nothing coming up.';
+}
+
+async function loadAlarm(){
+  try { applyAlarm(await call('/api/eventalarm')); }
+  catch(e){ /* page still usable without it */ }
+}
+
+// Routine times: one set for every day, and any weekday can have its own (1 is Sunday).
+let alarmTimes = null, alarmDay = 0;
+const dayWord = (d, weekday) => new Date(2023, 0, d).toLocaleDateString([], {weekday}); // 1 January 2023 was a Sunday
+function drawAlarmTimes(){
+  const el = id => document.getElementById(id), own = alarmTimes.byDay[alarmDay] || {};
+  el('alarmDays').innerHTML = [0, 2, 3, 4, 5, 6, 7, 1].map(d => {
+    const mine = d && alarmTimes.byDay[d];
+    return `<button class="${d === alarmDay ? '' : 'ghost'}" aria-pressed="${d === alarmDay}" onclick="pickAlarmDay(${d})"
+      ${mine ? `aria-label="${dayWord(d, 'long')}, has its own times"` : ''}>${d ? dayWord(d, 'short') : 'Every day'}${mine ? ' •' : ''}</button>`; }).join('');
+  el('alarmTimes').innerHTML = '<span></span><span>Start</span><span>Done by</span>' +
+    ['morning', 'afternoon', 'evening'].map(p => `<span>${p[0].toUpperCase() + p.slice(1)}</span>` +
+      ['Start', 'End'].map(e => `<input type="time" value="${esc(own[p + e] ?? alarmTimes[p + e])}" aria-label="${p} ${e === 'Start' ? 'start' : 'done by'}"
+        onchange="setAlarmTime(${alarmDay}, '${p + e}', this.value)">`).join('')).join('');
+  const day = alarmDay && dayWord(alarmDay, 'long');
+  el('alarmDayNote').innerHTML = !alarmDay ? 'Pick a day to give it different times. Days with their own have a dot. Fixed-time routines ring at their own start.'
+    : alarmTimes.byDay[alarmDay] ? `${day} has its own times. Clear one for no alarm. <button class="ghost" style="padding:6px 12px;margin-top:6px;" onclick="setAlarm({byDay: {${alarmDay}: null}})">Use every day’s times</button>`
+    : `${day} uses every day’s times. Change one here and only ${day} changes.`;
+}
+function pickAlarmDay(d){ alarmDay = d; drawAlarmTimes(); document.querySelector('#alarmDays [aria-pressed=true]').focus(); }
+function setAlarmTime(d, key, time){ setAlarm(d ? {byDay: {[d]: {[key]: time}}} : {[key]: time}); }
+function setAlarm(settings){
+  // Arming happens just after the reply, so read "Next" again a moment later.
+  postAlarm({settings}).then(() => setTimeout(loadAlarm, 500));
+}
+
+function setAlarmOff(key){
+  const off = [...document.querySelectorAll(`[data-${key}]`)].filter(b => !b.checked).map(b => b.dataset[key]);
+  setAlarm(key === 'cal' ? {offCalendars: off} : {offMembers: off});
+}
+
+async function postAlarm(body){
+  try {
+    const st = await call('/api/eventalarm', body);
+    applyAlarm(st);
+    show('alarmMsg', body.action === 'test' ? 'Alarm sounding on the Portal' :
+      body.action === 'stop' ? 'Alarm stopped' : body.action === 'snooze' ? 'Alarm snoozed' :
+      body.action === 'permission' ? 'Now switch it on, on the Portal' :
+      body.settings ? 'Saved' : st.enabled ? 'Event alarm on' : 'Event alarm off', true);
+    if (body.enabled) setTimeout(loadAlarm, 3000); // the first sync fills in "Next"
+    if (body.action === 'snooze') setTimeout(loadAlarm, 500); // as in setAlarm
+  } catch(e){ show('alarmMsg', e.message, false); loadAlarm(); }
+}
+
 function applySync(st){
+  document.getElementById('syncLocked').style.display = st.hubLocked ? 'block' : 'none';
   document.querySelectorAll('input[name=syncRole]').forEach(r => r.checked = (r.value === st.role));
   const hub = document.getElementById('syncHub');
   if (document.activeElement !== hub) hub.value = st.manualHub || '';
@@ -918,9 +1197,43 @@ function applySync(st){
 }
 
 async function loadSync(){
-  try { applySync(await (await fetch('/api/familysync')).json()); }
+  try { applySync(await call('/api/familysync')); }
   catch(e){ /* page still usable without it */ }
 }
+
+async function pairHub(){
+  try {
+    const st = await call('/api/familysync', {hubCode: document.getElementById('syncCode').value});
+    document.getElementById('syncCode').value = '';
+    applySync(st);
+    loadPairing(); // this Portal's own lock is on now
+    show('syncMsg', '✓ Paired with the hub', true);
+  } catch(e){ show('syncMsg', e.message, false); }
+}
+
+// ----- paired phones -----
+async function loadPairing(){
+  try {
+    const st = await call('/api/pairing');
+    document.getElementById('pairToggle').checked = st.required;
+    document.getElementById('pairList').innerHTML = !st.required ? '' : st.devices.map(d => `
+      <div class="row2" style="align-items:center;margin-top:10px;">
+        <span style="flex:1;font-size:15px;">${esc(d.name)}${d.me ? ' <strong>(this one)</strong>' : ''}
+          <span style="font-size:12px;color:#8b949e;">since ${new Date(d.at).toLocaleDateString()}</span></span>
+        ${d.me ? '' : `<button class="ghost" style="flex:none;" onclick="unpair('${esc(d.id)}')">Remove</button>`}
+      </div>`).join('');
+  } catch(e){}
+}
+async function postPairing(body, done){
+  try {
+    await call('/api/pairing', body);
+    show('pairMsg', done, true);
+  } catch(e){ show('pairMsg', e.message, false); }
+  loadPairing();
+}
+const setPairing = on => postPairing({required:on},
+  on ? '✓ On. This phone is paired; others need the code.' : 'Off. Anyone on your Wi-Fi can open this page.');
+const unpair = id => postPairing({remove:id}, '✓ Removed');
 
 async function saveSync(){
   const role = document.querySelector('input[name=syncRole]:checked');
@@ -928,13 +1241,14 @@ async function saveSync(){
                  mirrorAll: document.getElementById('syncMirror').checked };
   if (role) body.role = role.value;
   try {
-    const r = await fetch('/api/familysync', {method:'POST', body: JSON.stringify(body)});
-    const st = await r.json();
-    if (!r.ok) throw new Error(st.error || 'failed');
+    const st = await call('/api/familysync', body);
     applySync(st);
     msg('Sync settings saved', true);
   } catch(e){ msg(e.message, false); loadSync(); }
 }
+
+// Coming back to this page picks up a permission just granted on the Portal.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadAlarm(); timerAct(); } });
 
 // While following a hub, refresh discovery/connection status periodically.
 setInterval(() => {
@@ -975,7 +1289,7 @@ function applyWriters(st){
 }
 
 async function loadWriters(){
-  try { applyWriters(await (await fetch('/api/writers')).json()); } catch(e){}
+  try { applyWriters(await call('/api/writers')); } catch(e){}
 }
 
 // Password fields stay hidden, with a Show/Hide toggle: app-specific passwords are long and people want to check them.
@@ -994,9 +1308,7 @@ async function connectIcloud(){
     return show('icMsg', server ? 'Enter the username and password' : 'Enter the Apple ID and an app-specific password', false);
   show('icMsg', server ? 'Connecting to ' + server + '…' : 'Connecting to iCloud…', true);
   try {
-    const r = await fetch('/api/icloud/connect', {method:'POST', body: JSON.stringify({server, email, password})});
-    const body = await r.json();
-    if (!r.ok) throw new Error(body.error || 'connection failed');
+    const body = await call('/api/icloud/connect', {server, email, password});
     document.getElementById('icPass').value = '';
     document.getElementById('icPass').type = 'password';
     document.getElementById('icPassToggle').textContent = 'Show';
@@ -1040,9 +1352,7 @@ async function showOnBoard(i){
   icBusy = true;
   show('icMsg', 'Checking ' + c.name + '…', true);
   try {
-    const r = await fetch('/api/validate', {method:'POST', body: JSON.stringify({url: c.href, source: 'caldav'})});
-    const body = await r.json();
-    if (!r.ok) throw new Error(body.error || 'check failed');
+    const body = await call('/api/validate', {url: c.href, source: 'caldav'});
     // The check can take a while, and save() posts the whole list: re-read what the Portal has
     // now (like the wizard does) so a calendar added meanwhile, here or on another device, survives.
     try { feeds = await fetchFeeds(); feedsLoaded = true; }
@@ -1072,9 +1382,7 @@ async function googleBegin(){
   const clientSecret = document.getElementById('gSecret').value.trim();
   if (!clientId || !clientSecret) return show('gMsg', 'Enter the Client ID and Client secret', false);
   try {
-    const r = await fetch('/api/google/begin', {method:'POST', body: JSON.stringify({clientId, clientSecret})});
-    const body = await r.json();
-    if (!r.ok) throw new Error(body.error || 'failed');
+    const body = await call('/api/google/begin', {clientId, clientSecret});
     document.getElementById('gAuthLink').href = body.authUrl;
     document.getElementById('gStep2').style.display = 'block';
     show('gMsg', 'Now follow steps 1 and 2', true);
@@ -1086,9 +1394,7 @@ async function googleFinish(){
   if (!code) return show('gMsg', 'Paste the localhost address (or the code from it)', false);
   show('gMsg', 'Connecting to Google…', true);
   try {
-    const r = await fetch('/api/google/code', {method:'POST', body: JSON.stringify({code})});
-    const body = await r.json();
-    if (!r.ok) throw new Error(body.error || 'failed');
+    const body = await call('/api/google/code', {code});
     applyWriters(body);
     show('gMsg', '✓ Google Calendar connected', true);
   } catch(e){ show('gMsg', e.message, false); }
@@ -1103,10 +1409,7 @@ async function pickTarget(){
   const v = document.getElementById('evCal').value;
   const i = v.indexOf('|');
   try {
-    const r = await fetch('/api/target', {method:'POST',
-      body: JSON.stringify({kind: v.slice(0, i), id: v.slice(i + 1)})});
-    const body = await r.json();
-    if (!r.ok) throw new Error(body.error || 'failed');
+    const body = await call('/api/target', {kind: v.slice(0, i), id: v.slice(i + 1)});
     applyWriters(body);
   } catch(e){ show('evMsg', e.message, false); }
 }
@@ -1114,6 +1417,43 @@ async function pickTarget(){
 function toggleAllDay(){
   document.getElementById('evTimeRow').style.display =
     document.getElementById('evAllDay').checked ? 'none' : 'flex';
+}
+
+// ----- coming up: change or remove events -----
+let evEditing = null, upcoming = [];
+const pad2 = n => String(n).padStart(2, '0');
+
+/** Puts an event into the form, or with null goes back to adding a new one. */
+function editEvent(e){
+  evEditing = e;
+  el('evHeading').textContent = e ? 'Edit event' : 'Add an event';
+  el('evSave').textContent = e ? 'Save' : 'Add to calendar';
+  el('evRemove').style.display = e ? '' : 'none';
+  el('evNewOnly').style.display = e ? 'none' : '';
+  el('evTitle').value = e ? e.title : '';
+  // A repeating event can only be renamed.
+  ['evDate', 'evTime', 'evDur', 'evAllDay'].forEach(id => el(id).disabled = !!(e && e.recurring));
+  show('evMsg', e && e.recurring ? 'This repeats, so only the name can change, on every date.' : '', true);
+  el('evDur').querySelectorAll('.own').forEach(o => o.remove());
+  if (!e) return;
+  const d = new Date(e.local), mins = Math.round((e.end - e.start) / 60000);
+  el('evDate').value = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  el('evAllDay').checked = e.allDay;
+  toggleAllDay();
+  if (!e.allDay) {
+    el('evTime').value = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+    if (![...el('evDur').options].some(o => +o.value === mins))
+      el('evDur').insertAdjacentHTML('beforeend', `<option class="own" value="${mins}">${mins} min</option>`);
+    el('evDur').value = mins;
+  }
+}
+
+async function removeEvent(){
+  const e = evEditing;
+  if (!confirm(`Remove “${e.title}”${e.recurring ? ' on every date' : ''} from everyone's calendar?`)) return;
+  show('evMsg', 'Removing…', true);
+  try { await call('/api/event/delete', {uid: e.uid}); go('Calendar'); toast('Removed'); }
+  catch(err){ show('evMsg', err.message, false); }
 }
 
 async function addEvent(){
@@ -1124,13 +1464,14 @@ async function addEvent(){
   const durationMins = parseInt(document.getElementById('evDur').value, 10);
   if (!title) return show('evMsg', 'Give the event a name', false);
   if (!date) return show('evMsg', 'Pick a date', false);
-  show('evMsg', 'Adding to the calendar…', true);
+  const ev = evEditing;
+  show('evMsg', ev ? 'Saving…' : 'Adding to the calendar…', true);
   try {
-    const r = await fetch('/api/event', {method:'POST',
-      body: JSON.stringify({title, date, time, durationMins, allDay})});
-    const body = await r.json();
-    if (!r.ok) throw new Error(body.error || 'failed');
+    const body = await call('/api/event', {title, date, time, durationMins, allDay,
+        ...(ev ? {uid: ev.uid, was: ev.start, feed: ev.feed} : {repeat: document.getElementById('evRepeat').value})});
+    if (ev) { go('Calendar'); return toast('Saved'); }
     document.getElementById('evTitle').value = '';
+    document.getElementById('evRepeat').value = '';
     show('evMsg', '✓ Added — on everyone\'s devices now; the Portal board picks it up within a few minutes', true);
   } catch(e){ show('evMsg', e.message, false); }
 }
@@ -1143,7 +1484,7 @@ function showScaleVal(){ scaleVal.textContent = scaleSlider.value + '%'; }
 
 async function loadScale(){
   try {
-    scaleSlider.value = Math.round((await (await fetch('/api/scale')).json()).scale * 100);
+    scaleSlider.value = Math.round((await call('/api/scale')).scale * 100);
     showScaleVal();
   } catch(e){}
 }
@@ -1162,105 +1503,99 @@ scaleSlider.addEventListener('input', () => { showScaleVal(); pumpScalePreview(s
 // On release: commit — the board re-lays itself out crisply at the new size.
 scaleSlider.addEventListener('change', async () => {
   try {
-    await fetch('/api/scale', {method:'POST', body: JSON.stringify({scale: scaleSlider.value/100})});
+    await call('/api/scale', {scale: scaleSlider.value/100});
     msg('Display size set to ' + scaleSlider.value + '%', true);
   } catch(e){ msg(e.message, false); }
 });
 
-// ----- tabs -----
-let currentTabName = 'calendar';
-function showTab(name){
-  currentTabName = name;
-  document.querySelectorAll('[data-tab]').forEach(el =>
-    el.style.display = el.dataset.tab === name ? '' : 'none');
-  // AI cards additionally require AI to be ready — tab logic wins otherwise.
-  if (!aiState.enabled || !aiState.hasKey) {
-    document.getElementById('aiImportCard').style.display = 'none';
-    document.getElementById('aiMealCard').style.display = 'none';
-  }
-  document.querySelectorAll('[data-tabbtn]').forEach(b =>
-    b.className = b.dataset.tabbtn === name ? '' : 'ghost');
-  if (name === 'lists') loadListsP();
-  if (name === 'family') loadMembers();
-  if (name === 'chores') loadChores();
-  if (name === 'routines') loadRoutines();
-  if (name === 'meals') loadMeals();
+// ----- shops and their aisles -----
+let shops = [], shopId = '', aisles = [], savedAisles = []; // aisles is being edited, savedAisles is what it started from
+function applyShops(list){
+  shops = list;
+  const st = shops.find(s => s.id === shopId) || shops[0];
+  document.getElementById('shopCard').inert = false; // nothing to change until the shops are here
+  shopId = st.id;
+  savedAisles = st.aisles;
+  aisles = savedAisles.map(a => ({...a}));
+  document.getElementById('shopPick').innerHTML = shops.map(s => `<option value="${esc(s.id)}" ${s.id === shopId ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+  document.getElementById('shopName').value = st.name;
+  document.getElementById('shopDelete').style.display = shops.length > 1 ? '' : 'none';
+  applyMap(st);
+  renderAisles();
 }
-
-// ----- shared lists -----
-let pageLists = [];
-
-function renderListsP(){
-  const box = document.getElementById('pageLists');
-  if (!pageLists.length){
-    box.innerHTML = '<div class="empty">No lists yet — groceries, to-dos, packing…</div>';
-    return;
-  }
-  box.innerHTML = pageLists.map(l => {
-    const items = l.items.slice().sort((a,b)=>(a.done?1:0)-(b.done?1:0));
-    const gBtn = !writers.google || !writers.google.connected ? ''
-      : l.gtasksId
-        ? `<button class="ghost" style="padding:6px 10px;font-size:13px;" onclick="gtasksAct('unlink','${esc(l.id)}')">⇄ Synced</button>`
-        : `<button class="ghost" style="padding:6px 10px;font-size:13px;" onclick="gtasksAct('link','${esc(l.id)}')">⇄ Google Tasks</button>`;
-    return `<div style="margin-bottom:18px;">
-      <div style="display:flex;align-items:center;gap:8px;">
-        <strong style="flex:1;font-size:17px;">${esc(l.name)}</strong>
-        ${gBtn}
-        <button class="ghost" style="padding:6px 10px;font-size:13px;" onclick="listAct({action:'clearDone',listId:'${esc(l.id)}'})">Clear done</button>
-        <button class="del" onclick="listAct({action:'deleteList',listId:'${esc(l.id)}'})">✕</button>
-      </div>
-      ${items.map(it => `
-        <div class="cal-row" style="cursor:pointer;" onclick="listAct({action:'toggleItem',listId:'${esc(l.id)}',itemId:'${esc(it.id)}'})">
-          <div class="dot" style="background:${it.done ? '#f0584c' : 'transparent'};border:2px solid ${it.done ? '#f0584c' : '#c9c4b8'};"></div>
-          <div class="grow" style="${it.done ? 'color:#a3a8b0;text-decoration:line-through;' : ''}">${esc(it.text)}</div>
-          <button class="del" onclick="event.stopPropagation();listAct({action:'deleteItem',listId:'${esc(l.id)}',itemId:'${esc(it.id)}'})">✕</button>
-        </div>`).join('')}
-      <div class="row2" style="margin:8px 0 0;">
-        <input type="text" id="add-${esc(l.id)}" placeholder="Add an item" autocomplete="off" style="margin:0;"
-               onkeydown="if(event.key==='Enter')addItemP('${esc(l.id)}')">
-        <button class="ghost" style="flex:none;" onclick="addItemP('${esc(l.id)}')">Add</button>
-      </div>
-    </div>`;
-  }).join('');
+function applyMap(st){
+  const img = document.getElementById('mapImg');
+  img.style.display = st.hasMap ? 'block' : 'none';
+  if (st.hasMap) img.src = `/api/aisles/map?shop=${st.id}&t=${Date.now()}`; else img.removeAttribute('src');
+  document.getElementById('mapBtns').style.display = st.hasMap ? 'flex' : 'none';
+  document.getElementById('mapRead').style.display = aiState && aiState.enabled && aiState.hasKey ? '' : 'none';
 }
-
-async function loadListsP(){
-  try { pageLists = await (await fetch('/api/lists')).json(); renderListsP(); }
-  catch(e){ show('listsMsg', e.message, false); }
+async function addShop(){
+  const name = prompt('What is the shop called?');
+  if (!name || !name.trim()) return;
+  const before = shops.map(s => s.id);
+  await aisleAct({action:'addShop', name: name.trim()}, 'Shop added. Now put its aisles in order.');
+  const added = shops.find(s => !before.includes(s.id));
+  if (added) { shopId = added.id; applyShops(shops); }
 }
-
-async function listAct(action){
+function removeShop(){
+  const s = shops.find(s => s.id === shopId);
+  if (confirm(`Remove ${s.name} and its aisles? Your lists are kept.`)) aisleAct({action:'deleteShop', shopId}, 'Removed');
+}
+async function aisleAct(action, done){
   try {
-    const r = await fetch('/api/lists', {method:'POST', body: JSON.stringify(action)});
-    const body = await r.json();
-    if (!r.ok) throw new Error(body.error || 'failed');
-    pageLists = body; renderListsP();
-  } catch(e){ show('listsMsg', e.message, false); }
+    applyShops((await call('/api/aisles', action)).shops);
+    if (action) show('aisleMsg', done || '', true);
+  } catch(e){ show('aisleMsg', e.message, false); }
 }
-
-function addListP(){
-  const inp = document.getElementById('newListName');
-  if (!inp.value.trim()) return show('listsMsg', 'Give the list a name', false);
-  listAct({action:'addList', name: inp.value.trim()});
-  inp.value = '';
+function renderAisles(){
+  document.getElementById('aisleBox').innerHTML = aisles.map((a, i) => `
+    <div style="padding:8px 0;border-bottom:1px solid #eee9df;">
+      <div style="display:flex;align-items:center;gap:6px;">
+        <input type="text" aria-label="Aisle ${i + 1} name" placeholder="e.g. 4 · Drinks" value="${esc(a.name)}" maxlength="60" style="margin:0;flex:1;min-width:0;" oninput="aisles[${i}].name = this.value">
+        <button class="ghost" style="flex:none;padding:10px 12px;" aria-label="Move up" ${i ? '' : 'disabled'} onclick="moveAisle(${i}, -1)">↑</button>
+        <button class="ghost" style="flex:none;padding:10px 12px;" aria-label="Move down" ${i < aisles.length - 1 ? '' : 'disabled'} onclick="moveAisle(${i}, 1)">↓</button>
+        <button class="del" aria-label="Remove aisle" onclick="aisles.splice(${i}, 1); renderAisles()">✕</button>
+      </div>
+      <details style="margin-top:4px;font-size:13px;color:#737983;"><summary>What's here</summary>
+        <textarea aria-label="What's in aisle ${i + 1}" style="margin:6px 0 0;font-size:14px;" placeholder="milk, cheese, eggs"
+          oninput="aisles[${i}].words = this.value.split(',')">${esc(a.words.join(', '))}</textarea></details>
+    </div>`).join('');
 }
-
-function addItemP(listId){
-  const inp = document.getElementById('add-' + listId);
-  if (!inp.value.trim()) return;
-  listAct({action:'addItem', listId, text: inp.value.trim()});
-  inp.value = '';
+function moveAisle(i, by){
+  aisles.splice(i + by, 0, aisles.splice(i, 1)[0]);
+  renderAisles();
 }
-
-async function gtasksAct(op, listId){
-  show('listsMsg', op === 'link' ? 'Linking with Google Tasks…' : 'Unlinking…', true);
+async function setMap(image){
+  try { shops = (await call('/api/aisles/map', {shopId, image})).shops; applyMap(shops.find(s => s.id === shopId)); show('aisleMsg', image ? 'Photo saved' : '', true); }
+  catch(e){ show('aisleMsg', e.message, false); }
+}
+function uploadMap(input){
+  const file = input.files[0];
+  if (!file) return;
+  const img = new Image();
+  img.onload = () => { // phone photos are huge; this is plenty to read signs from
+    const k = Math.min(1, 2000 / Math.max(img.width, img.height));
+    const c = Object.assign(document.createElement('canvas'), {width: Math.round(img.width * k), height: Math.round(img.height * k)});
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(img.src);
+    input.value = '';
+    setMap(c.toDataURL('image/jpeg', 0.85).split(',')[1]);
+  };
+  img.onerror = () => show('aisleMsg', "This phone can't open that file, so try a photo or screenshot", false);
+  img.src = URL.createObjectURL(file);
+}
+async function readMap(){
+  const id = shopId;
+  show('aisleMsg', '✨ Reading the map…', true);
   try {
-    const r = await fetch('/api/gtasks/' + op, {method:'POST', body: JSON.stringify({listId})});
-    const body = await r.json();
-    if (!r.ok) throw new Error(body.error || 'failed');
-    pageLists = body; renderListsP();
-    show('listsMsg', op === 'link' ? '✓ Two-way sync with Google Tasks is on' : 'Sync removed', true);
-  } catch(e){ show('listsMsg', e.message, false); }
+    const read = (await call('/api/aisles/read', {shopId})).aisles;
+    if (id !== shopId) return show('aisleMsg', '', true); // another shop was picked meanwhile
+    aisles = read; renderAisles();
+    show('aisleMsg', 'Check the aisles above, then tap Save shop', true);
+  } catch(e){ show('aisleMsg', e.message, false); }
 }
 
 // ----- chores & stars -----
@@ -1282,7 +1617,7 @@ function renderChoreBank(){
   });
   document.getElementById('choreBank').innerHTML = picks.map(([icon, title], i) =>
     `<button class="ghost" style="padding:8px 12px;font-size:13px;${i < learned.length ? 'border:1px solid #f0584c;' : ''}"
-             onclick="pickBank('${icon}', ${JSON.stringify(title)})">${icon} ${esc(title)}</button>`).join('');
+             onclick="pickBank(${esc(JSON.stringify(icon))}, ${esc(JSON.stringify(title))})">${esc(icon)} ${esc(title)}</button>`).join('');
 }
 function pickBank(icon, title){
   document.getElementById('chIcon').value = icon;
@@ -1292,6 +1627,7 @@ function pickBank(icon, title){
 function renderChoreSchedule(){
   const once = document.getElementById('chMode').value === 'once';
   document.getElementById('chDays').style.display = once ? 'none' : 'flex';
+  document.getElementById('chTurns').style.display = !once && choreSelMembers.length > 1 ? '' : 'none';
   const d = document.getElementById('chDate');
   d.style.display = once ? '' : 'none';
   if (once && !d.value) {
@@ -1315,42 +1651,44 @@ function memberName(id){
   return m ? m.name : 'Anyone';
 }
 
+const daysText = c => c.oneTime ? 'One time · ' + (c.date || '')
+  : (c.days || []).length === 7 ? 'Every day'
+  : [...c.days || []].sort((a, b) => a - b).map(d => ['','Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d]).join(' ');
+
+/** A card for each person with what's theirs, and one for anything that isn't a person's. */
+function kidCards(members, items, head, rows){
+  const known = new Set(members.map(m => m.id)), spare = items.filter(c => !known.has(c.memberId));
+  const people = spare.length ? [...members, {name: 'Anyone', color: '#8b949e'}] : members;
+  return people.map(m => {
+    const mine = m.id ? items.filter(c => c.memberId === m.id) : spare, [beside, under] = m.id ? head(m) : ['', ''];
+    return `<div class="card"><div style="display:flex;align-items:center;gap:12px;">
+      <span class="face" style="background:${esc(m.color)};color:${textOn(m.color, 'auto')}" aria-hidden="true">${esc([...m.name][0] || '')}</span>
+      <b style="flex:1;min-width:0;font-size:19px;">${esc(m.name)}</b>${beside}</div>${under}${rows(mine) || '<div class="note" style="margin-top:8px;">Nothing yet</div>'}</div>`;
+  }).join('') || '<div class="card empty">Add your family first, under More, People.</div>';
+}
+
 function renderChores(){
   const st = choreStatus;
-  // Star tally with editable weekly goals
-  document.getElementById('starBox').innerHTML = (st.members || []).map(m => {
-    const stars = st.stars[m.id] || 0;
-    const goal = st.goals[m.id] || 10;
-    const pct = Math.min(100, Math.round(stars / goal * 100));
-    return `<div style="margin-bottom:12px;">
-      <div style="display:flex;align-items:center;gap:8px;">
-        <div class="dot" style="background:${esc(m.color)};"></div>
-        <strong style="flex:1;">${esc(m.name)}</strong>
-        <span>⭐ ${stars} / </span>
-        <input type="number" value="${goal}" min="1" max="99" style="width:64px;margin:0;padding:6px;"
-               onchange="choreAct({action:'setGoal',memberId:'${esc(m.id)}',goal:parseInt(this.value)||10})">
-      </div>
-      <div style="background:#efece4;border-radius:6px;height:10px;margin-top:6px;overflow:hidden;">
-        <div style="background:${esc(m.color)};width:${pct}%;height:100%;"></div>
-      </div>
-    </div>`;
-  }).join('') || '<div class="empty">Add family members first (Family tab)</div>';
-
-  // Chore list
-  const dayNames = ['','Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-  document.getElementById('choreBox').innerHTML = (st.chores || []).map(c => {
-    const days = c.oneTime ? ('One time · ' + (c.date || ''))
-      : (c.days || []).length === 7 ? 'Every day'
-      : (c.days || []).map(d => dayNames[d]).join(' ');
-    return `<div class="cal-row">
+  if (!typingIn('choreBox')) document.getElementById('choreBox').innerHTML = kidCards(st.members, st.chores, m => {
+    const stars = st.stars[m.id] || 0, goal = st.goals[m.id] || 10;
+    return [`<span style="flex:none;">⭐ ${stars} /</span>
+      <input type="number" value="${goal}" min="1" max="99" aria-label="Weekly star goal for ${esc(m.name)}" style="width:64px;flex:none;margin:0;padding:6px;"
+        onchange="choreAct({action:'setGoal',memberId:'${esc(m.id)}',goal:parseInt(this.value)||10})">`,
+      `<div class="meter"><div style="background:${esc(m.color)};width:${Math.min(100, stars / goal * 100)}%"></div></div>`];
+  }, mine => mine.map(c => `<div class="cal-row">
       <span style="font-size:20px;">${esc(c.icon || '⭐')}</span>
       <div class="grow">
         <div class="cal-name">${esc(c.title)}</div>
-        <div class="cal-url">${esc(memberName(c.memberId))} · ${esc(days)}</div>
+        <div class="cal-url">${c.turnIds ? '🔄 ' + esc(c.turnIds.filter(id => st.members.some(m => m.id === id)).map(memberName).join(' → '))
+          + ` · ${c.turns === 'week' ? 'weekly' : 'each time'} · ` : ''}${esc(daysText(c))}</div>
+        <div class="choretimes" title="Alarm times. Turn on chore alarms in Settings.">
+          ${[['Start', 'Start'], ['End', 'Done by']].map(([edge, label]) => `<label>${label}
+            <input type="time" value="${esc(c['alarm' + edge] || '')}"
+              onchange="choreAct({action:'setAlarm',choreId:'${esc(c.id)}',edge:'${edge}',time:this.value})"></label>`).join('')}
+        </div>
       </div>
-      <button class="del" onclick="choreAct({action:'deleteChore',choreId:'${esc(c.id)}'})">✕</button>
-    </div>`;
-  }).join('') || '<div class="empty">No chores yet</div>';
+      <button class="del" onclick="choreAct({action:'deleteChore',choreId:'${esc(c.id)}'})" aria-label="Remove ${esc(c.title)}">✕</button>
+    </div>`).join(''));
 
   // Member chips for the add form — tap to include several kids at once.
   if (!choreSelMembers.length && st.members && st.members.length)
@@ -1366,12 +1704,94 @@ let choreSelMembers = [];
 function toggleChoreMember(id){
   choreSelMembers = choreSelMembers.includes(id)
     ? choreSelMembers.filter(x => x !== id) : [...choreSelMembers, id];
-  renderChores();
+  renderChores(); renderChoreSchedule();
+}
+
+// ----- rewards -----
+function renderRewards(st){
+  const who = id => (st.members.find(m => m.id === id) || {name:'Someone'}).name;
+  const btn = (label, body, cls) => `<button class="${cls}" style="flex:none;padding:8px 14px;" onclick='rewardAct(${esc(JSON.stringify(body))})'>${label}</button>`;
+  document.getElementById('rwRequests').innerHTML = st.requests.filter(q => q.status === 'pending').map(q => `
+    <div class="cal-row"><span style="font-size:20px;">${esc(q.icon)}</span>
+      <div class="grow"><div class="cal-name">${esc(who(q.memberId))} wants: ${esc(q.title)}</div><div class="cal-url">${q.cost} ⭐</div></div>
+      ${btn('No', {action:'decide', requestId:q.id, ok:false}, 'ghost')}${btn('Yes', {action:'decide', requestId:q.id, ok:true}, '')}
+    </div>`).join('');
+  document.getElementById('rwBalances').textContent = st.rewards.length && st.members.length
+    ? 'To spend: ' + st.members.map(m => `${m.name} ${st.balances[m.id] || 0} ⭐`).join(' · ') : '';
+  document.getElementById('rwBox').innerHTML = [...st.rewards].sort((a, b) => a.cost - b.cost).map(r => `
+    <div class="cal-row"><span style="font-size:20px;">${esc(r.icon)}</span>
+      <div class="grow"><div class="cal-name">${esc(r.title)}</div><div class="cal-url">${r.cost} ⭐</div></div>
+      <button class="del" aria-label="Remove ${esc(r.title)}" onclick='rewardAct(${esc(JSON.stringify({action:'deleteReward', rewardId:r.id}))})'>✕</button>
+    </div>`).join('') || '<div class="empty">No rewards yet</div>';
+}
+async function rewardAct(action){
+  try {
+    const body = await call('/api/rewards', action);
+    renderRewards(body); show('rwMsg', '', true);
+    return true;
+  } catch(e){ show('rwMsg', e.message, false); }
+}
+async function addReward(){
+  const title = document.getElementById('rwTitle'), cost = document.getElementById('rwCost');
+  if (!title.value.trim() || !(+cost.value > 0)) return show('rwMsg', 'Enter a reward and how many stars it costs', false);
+  if (await rewardAct({action:'addReward', title: title.value, cost: Math.round(+cost.value)})) title.value = cost.value = '';
+}
+
+// ----- timers (they run on the Portal; this only shows them) -----
+let timers = [], timersAt = 0, timerPoll, ringing = false;
+async function timerAct(action){
+  try {
+    const body = await call('/api/timers', action);
+    timers = body.timers; timersAt = Date.now();
+    if (action && action.action === 'start') document.getElementById('tmLabel').value = '';
+    document.getElementById('tmBox').innerHTML = (body.ringing ? `<div class="cal-row">
+      <div class="grow"><div class="cal-name">Ringing on the Portal</div></div>
+      <button style="flex:none;padding:8px 14px;" onclick="stopRinging()">Stop</button></div>` : '') + timers.map(t => `<div class="cal-row">
+      <div class="grow"><div class="cal-name">${esc(t.label)}</div><div class="cal-url"><span data-timer="${t.id}"></span>${t.paused ? ' · paused' : ''}</div></div>
+      <button class="ghost" style="flex:none;padding:8px 14px;" onclick="timerAct({action:'pause', id:'${t.id}'})">${t.paused ? 'Resume' : 'Pause'}</button>
+      <button class="del" aria-label="Stop ${esc(t.label)}" onclick="timerAct({action:'stop', id:'${t.id}'})">✕</button></div>`).join('');
+    if (ringing !== body.ringing) { ringing = body.ringing; if (page() === 'Today') draw(); }
+    tickTimers();
+    if (action) show('tmMsg', '', true);
+    // Look again when the next one ends, and while it rings: it can be stopped on the Portal too.
+    const wait = body.ringing ? 5000 : Math.min(...timers.filter(t => !t.paused).map(t => t.remaining)) + 1500;
+    clearTimeout(timerPoll);
+    if (wait < Infinity) timerPoll = setTimeout(timerAct, wait);
+  } catch(e){ show('tmMsg', e.message, false); }
+}
+function tickTimers(){
+  timers.forEach(t => {
+    const s = Math.max(0, Math.ceil((t.remaining - (t.paused ? 0 : Date.now() - timersAt)) / 1000));
+    const el = document.querySelector(`[data-timer="${t.id}"]`);
+    const two = n => String(n).padStart(2, '0'), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+    if (el) el.textContent = s ? `${h ? h + ':' + two(m) : m}:${two(s % 60)} left` : "Time's up";
+  });
+}
+setInterval(tickTimers, 1000);
+
+// ----- birthdays -----
+async function birthdayAct(action){
+  try {
+    const body = await call('/api/birthdays', action);
+    document.getElementById('bdBox').innerHTML = body.map(b => `<div class="cal-row">
+      <span style="font-size:20px;">🎂</span>
+      <div class="grow"><div class="cal-name">${esc(b.name)}</div><div class="cal-url">${esc(b.countdown)}</div></div>
+      <button class="del" aria-label="Remove ${esc(b.name)}" onclick="birthdayAct({action:'delete', id:'${b.id}'})">✕</button></div>`).join('');
+    show('bdMsg', '', true);
+    return true;
+  } catch(e){ show('bdMsg', e.message, false); }
+}
+async function addBirthday(){
+  const name = document.getElementById('bdName'), date = document.getElementById('bdDate');
+  if (await birthdayAct({action:'add', name: name.value, date: date.value, showAge: document.getElementById('bdAge').checked})) {
+    name.value = date.value = '';
+  }
 }
 
 async function loadChores(){
+  rewardAct();
   try {
-    choreStatus = await (await fetch('/api/chores')).json();
+    choreStatus = await call('/api/chores');
     renderChores(); renderDayChips(); renderChoreBank(); renderChoreSchedule();
   }
   catch(e){ show('choreMsg', e.message, false); }
@@ -1379,14 +1799,13 @@ async function loadChores(){
 
 async function choreAct(action){
   try {
-    const r = await fetch('/api/chores', {method:'POST', body: JSON.stringify(action)});
-    const body = await r.json();
-    if (!r.ok) throw new Error(body.error || 'failed');
+    const body = await call('/api/chores', action);
     choreStatus = body; renderChores();
+    return true;
   } catch(e){ show('choreMsg', e.message, false); }
 }
 
-function addChore(){
+async function addChore(){
   const title = document.getElementById('chTitle').value.trim();
   if (!title) return show('choreMsg', 'Give the chore a name', false);
   if (!choreSelMembers.length) return show('choreMsg', 'Pick at least one person', false);
@@ -1401,8 +1820,9 @@ function addChore(){
   } else {
     if (!choreDays.length) return show('choreMsg', 'Pick at least one day', false);
     action.days = choreDays;
+    if (choreSelMembers.length > 1) action.turns = document.getElementById('chTurns').value;
   }
-  choreAct(action);
+  if (!await choreAct(action)) return;
   document.getElementById('chTitle').value = '';
   show('choreMsg', '✓ Added', true);
 }
@@ -1411,25 +1831,36 @@ function addChore(){
 let routineStatus = null;
 let routineDays = [2,3,4,5,6]; // default school days
 let routineSelMembers = [];
+let routineEditId = null; // the item in the form, or null when adding
 const ROUTINE_BANK = [
   ['🎒','Pack the backpack'],['📚','Pack homework'],['🥪','Pack lunch'],
   ['💧','Fill water bottle'],['👟','Shoes on'],['🧥','Grab a coat'],
   ['🦷','Brush teeth'],['🛏️','Make the bed'],['👕','Get dressed'],
   ['🍎','Eat breakfast'],['📱','Charge devices'],['🌙','Pajamas on']];
-const SECTION_ICON = {morning:'☀️', afternoon:'🌤️', evening:'🌙', anytime:'🔁'};
+const SECTION_ICON = {morning:'☀️', afternoon:'🌤️', evening:'🌙', fixed:'🕒', anytime:'🔁'};
+const SECTION_NAME = {morning:'Morning', afternoon:'Afternoon', evening:'Evening', fixed:'Fixed time', anytime:'Anytime'};
+const clock = t => new Date('2000-01-01T' + t).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+const routineTime = c => c.section === 'fixed' ? clock(c.start) + ' – ' + clock(c.end) : '';
 
 function renderRoutineBank(){
   document.getElementById('routineBank').innerHTML = ROUTINE_BANK.map(([icon, title]) =>
     `<button class="ghost" style="padding:8px 12px;font-size:13px;"
-             onclick="pickRoutineBank('${icon}', ${JSON.stringify(title)})">${icon} ${esc(title)}</button>`).join('');
+             onclick="pickRoutineBank('${icon}', ${esc(JSON.stringify(title))})">${icon} ${esc(title)}</button>`).join('');
+}
+/** Icons the list doesn't offer are added to it, so they aren't lost. */
+function setRoutineIcon(icon){
+  const s = document.getElementById('rtIcon');
+  if (![...s.options].some(o => o.value === icon)) s.add(new Option(icon));
+  s.value = icon;
 }
 function pickRoutineBank(icon, title){
-  document.getElementById('rtIcon').value = icon;
+  setRoutineIcon(icon);
   document.getElementById('rtTitle').value = title;
 }
 
 function renderRoutineSchedule(){
   const once = document.getElementById('rtMode').value === 'once';
+  document.getElementById('rtTimes').style.display = document.getElementById('rtSection').value === 'fixed' ? '' : 'none';
   document.getElementById('rtDays').style.display = once ? 'none' : 'flex';
   const d = document.getElementById('rtDate');
   d.style.display = once ? '' : 'none';
@@ -1449,47 +1880,45 @@ function toggleRoutineDay(v){
   renderRoutineDayChips();
 }
 
-function routineMemberName(id){
-  const m = (routineStatus?.members || []).find(m => m.id === id);
-  return m ? m.name : 'Anyone';
-}
-
 function renderRoutines(){
   const st = routineStatus;
-  const dayNames = ['','Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-  document.getElementById('routineBox').innerHTML = (st.items || []).map(c => {
-    const days = c.oneTime ? ('One time · ' + (c.date || ''))
-      : (c.days || []).length === 7 ? 'Every day'
-      : (c.days || []).map(d => dayNames[d]).join(' ');
-    const sec = SECTION_ICON[c.section || 'morning'] || '';
-    return `<div class="cal-row">
+  document.getElementById('routineBox').innerHTML = kidCards(st.members, st.items, () => ['', ''], mine => Object.keys(SECTION_ICON).map(sec => {
+    const part = mine.filter(c => (c.section || 'morning') === sec).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
+    return part.length ? `<h3 class="part">${SECTION_ICON[sec]} ${SECTION_NAME[sec]}</h3>` + part.map(c => `<div class="cal-row">
       <span style="font-size:20px;">${esc(c.icon || '✅')}</span>
       <div class="grow">
         <div class="cal-name">${esc(c.title)}</div>
-        <div class="cal-url">${sec} ${esc(routineMemberName(c.memberId))} · ${esc(days)}</div>
+        <div class="cal-url">${routineTime(c) ? esc(routineTime(c)) + ' · ' : ''}${esc(daysText(c))}</div>
       </div>
-      <button class="del" onclick="routineAct({action:'deleteItem',itemId:'${esc(c.id)}'})">✕</button>
-    </div>`;
-  }).join('') || '<div class="empty">No routine items yet</div>';
+      <button class="edit" onclick="editRoutine('${esc(c.id)}')" aria-label="Edit ${esc(c.title)}">✎</button>
+      <button class="del" onclick="deleteRoutine('${esc(c.id)}')" aria-label="Remove ${esc(c.title)}">✕</button>
+    </div>`).join('') : '';
+  }).join(''));
 
-  if (!routineSelMembers.length && st.members && st.members.length)
+  const editing = !!routineEditId;
+  document.getElementById('rtForm').textContent = editing ? 'Edit item' : 'Add an item';
+  document.getElementById('routineBank').style.display = editing ? 'none' : 'flex';
+  document.getElementById('rtSave').textContent = editing ? 'Save changes' : 'Add item';
+  document.getElementById('rtCancel').style.display = editing ? '' : 'none';
+  if (!editing && !routineSelMembers.length && st.members && st.members.length)
     routineSelMembers = [st.members[0].id];
   document.getElementById('rtMembers').innerHTML = (st.members || []).map(m => {
     const on = routineSelMembers.includes(m.id);
     return `<button class="${on ? '' : 'ghost'}" style="padding:8px 14px;${on ? 'background:' + esc(m.color) + ';' : ''}"
       onclick="toggleRoutineMember('${esc(m.id)}')">${esc(m.name)}</button>`;
-  }).join('') || '<div class="empty" style="font-size:13px;">Add family members first (Family tab)</div>';
+  }).join('') || '<div class="empty" style="font-size:13px;">Add family members first (More → People)</div>';
 }
 
 function toggleRoutineMember(id){
-  routineSelMembers = routineSelMembers.includes(id)
+  if (routineEditId) routineSelMembers = routineSelMembers.includes(id) ? [] : [id]; // an item is one person's, or anyone's
+  else routineSelMembers = routineSelMembers.includes(id)
     ? routineSelMembers.filter(x => x !== id) : [...routineSelMembers, id];
   renderRoutines();
 }
 
 async function loadRoutines(){
   try {
-    routineStatus = await (await fetch('/api/routines')).json();
+    routineStatus = await call('/api/routines');
     renderRoutines(); renderRoutineDayChips(); renderRoutineBank(); renderRoutineSchedule();
   }
   catch(e){ show('routineMsg', e.message, false); }
@@ -1497,33 +1926,62 @@ async function loadRoutines(){
 
 async function routineAct(action){
   try {
-    const r = await fetch('/api/routines', {method:'POST', body: JSON.stringify(action)});
-    const body = await r.json();
-    if (!r.ok) throw new Error(body.error || 'failed');
+    const body = await call('/api/routines', action);
     routineStatus = body; renderRoutines();
+    return true;
   } catch(e){ show('routineMsg', e.message, false); }
 }
 
-function addRoutine(){
-  const title = document.getElementById('rtTitle').value.trim();
+function editRoutine(id){
+  const c = routineStatus.items.find(c => c.id === id), el = x => document.getElementById(x);
+  routineEditId = id;
+  setRoutineIcon(c.icon || '✅');
+  el('rtTitle').value = c.title;
+  el('rtSection').value = c.section || 'morning';
+  el('rtStart').value = c.start || ''; el('rtEnd').value = c.end || '';
+  el('rtMode').value = c.oneTime ? 'once' : 'repeat';
+  el('rtDate').value = c.date || '';
+  if (!c.oneTime) routineDays = [...(c.days || [1,2,3,4,5,6,7])];
+  routineSelMembers = c.memberId ? [c.memberId] : [];
+  show('routineMsg', '', true);
+  renderRoutines(); renderRoutineDayChips(); renderRoutineSchedule();
+  el('rtForm').scrollIntoView();
+}
+function endRoutineEdit(){
+  routineEditId = null; routineSelMembers = [];
+  document.getElementById('rtTitle').value = '';
+  show('routineMsg', '', true);
+  renderRoutines();
+}
+function deleteRoutine(id){
+  if (id === routineEditId) endRoutineEdit();
+  routineAct({action:'deleteItem', itemId:id});
+}
+
+/** Adds what's in the form, or saves it over the item being edited. */
+async function saveRoutine(){
+  const val = id => document.getElementById(id).value, title = val('rtTitle').trim(), editing = routineEditId;
   if (!title) return show('routineMsg', 'Give the item a name', false);
-  if (!routineSelMembers.length) return show('routineMsg', 'Pick at least one person', false);
-  const once = document.getElementById('rtMode').value === 'once';
-  const action = {action:'addItem', title,
-    icon: document.getElementById('rtIcon').value,
-    section: document.getElementById('rtSection').value,
-    memberIds: routineSelMembers};
-  if (once) {
+  if (!editing && !routineSelMembers.length) return show('routineMsg', 'Pick at least one person', false);
+  const action = {title, icon: val('rtIcon'), section: val('rtSection')};
+  if (editing) Object.assign(action, {action:'editItem', itemId:editing, memberId:routineSelMembers[0] || ''});
+  else Object.assign(action, {action:'addItem', memberIds:routineSelMembers});
+  if (action.section === 'fixed') {
+    action.start = val('rtStart'); action.end = val('rtEnd');
+    if (!action.start || !action.end) return show('routineMsg', 'Pick a start and an end time', false);
+    if (action.end <= action.start) return show('routineMsg', 'The end time must be after the start time', false);
+  }
+  if (val('rtMode') === 'once') {
     action.oneTime = true;
-    action.date = document.getElementById('rtDate').value;
+    action.date = val('rtDate');
     if (!action.date) return show('routineMsg', 'Pick a date', false);
   } else {
     if (!routineDays.length) return show('routineMsg', 'Pick at least one day', false);
     action.days = routineDays;
   }
-  routineAct(action);
-  document.getElementById('rtTitle').value = '';
-  show('routineMsg', '✓ Added', true);
+  if (!await routineAct(action)) return;
+  if (editing) endRoutineEdit(); else document.getElementById('rtTitle').value = '';
+  show('routineMsg', editing ? '✓ Saved' : '✓ Added', true);
 }
 
 // ----- meals -----
@@ -1542,7 +2000,7 @@ function renderMeals(){
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
     days.push(d);
   }
-  document.getElementById('mealPlan').innerHTML = days.map(d => {
+  if (!typingIn('mealPlan')) document.getElementById('mealPlan').innerHTML = days.map(d => {
     const date = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
     const label = d.toLocaleDateString(undefined, {weekday:'long', month:'short', day:'numeric'});
     return `<div style="margin-bottom:14px;">
@@ -1568,16 +2026,15 @@ function renderMeals(){
 }
 
 async function loadMeals(){
-  try { mealState = await (await fetch('/api/meals')).json(); renderMeals(); }
+  try { mealState = await call('/api/meals'); renderMeals(); }
   catch(e){ show('mealMsg', e.message, false); }
 }
 
 async function mealAct(action){
   try {
-    const r = await fetch('/api/meals', {method:'POST', body: JSON.stringify(action)});
-    const body = await r.json();
-    if (!r.ok) throw new Error(body.error || 'failed');
+    const body = await call('/api/meals', action);
     mealState = body; renderMeals();
+    return true;
   } catch(e){ show('mealMsg', e.message, false); }
 }
 
@@ -1587,12 +2044,12 @@ function setMeal(date, slot, text){
   mealAct({action:'setMeal', date, slot, text: text.trim(), recipeId: match ? match.id : ''});
 }
 
-function addRecipe(){
+async function addRecipe(){
   const title = document.getElementById('rcTitle').value.trim();
   if (!title) return show('recipeMsg', 'Give the recipe a name', false);
-  mealAct({action:'addRecipe', title,
+  if (!await mealAct({action:'addRecipe', title,
     ingredients: document.getElementById('rcIngredients').value,
-    steps: document.getElementById('rcSteps').value});
+    steps: document.getElementById('rcSteps').value})) return;
   document.getElementById('rcTitle').value = '';
   document.getElementById('rcIngredients').value = '';
   document.getElementById('rcSteps').value = '';
@@ -1606,15 +2063,13 @@ function applyPin(st){
     : 'Kid lock is off.';
 }
 async function loadPin(){
-  try { applyPin(await (await fetch('/api/pin')).json()); } catch(e){}
+  try { applyPin(await call('/api/pin')); } catch(e){}
 }
 async function setPin(){
   const pin = document.getElementById('pinInput').value.trim();
   if (!/^\d{4}$/.test(pin)) return show('pinMsg', 'Enter exactly 4 digits', false);
   try {
-    const r = await fetch('/api/pin', {method:'POST', body: JSON.stringify({pin})});
-    const body = await r.json();
-    if (!r.ok) throw new Error(body.error || 'failed');
+    const body = await call('/api/pin', {pin});
     applyPin(body);
     document.getElementById('pinInput').value = '';
     show('pinMsg', '✓ PIN set', true);
@@ -1622,8 +2077,7 @@ async function setPin(){
 }
 async function clearPin(){
   try {
-    const r = await fetch('/api/pin', {method:'POST', body: JSON.stringify({pin:''})});
-    applyPin(await r.json());
+    applyPin(await call('/api/pin', {pin:''}));
     show('pinMsg', 'Kid lock removed', true);
   } catch(e){ show('pinMsg', e.message, false); }
 }
@@ -1634,14 +2088,14 @@ let wxState = {unit:'f'};
 function applyWx(st){
   wxState = st;
   document.getElementById('wxStatus').innerHTML = st.configured
-    ? `Showing weather for <strong>${esc(st.label)}</strong>${st.summary ? ' — ' + esc(st.summary) : ''} <button class="del" style="font-size:14px;" onclick="wxClear()">remove</button>`
+    ? `<div class="row2" style="margin:0;"><span class="grow">Showing weather for <strong>${esc(st.label)}</strong>${st.summary ? '<br>' + esc(st.summary) : ''}</span><button class="del" style="font-size:14px;" onclick="wxClear()">Remove</button></div>`
     : 'No location set — search below to show forecasts on the board.';
   document.getElementById('wxF').className = st.unit === 'f' ? '' : 'ghost';
   document.getElementById('wxC').className = st.unit === 'c' ? '' : 'ghost';
 }
 
 async function loadWx(){
-  try { applyWx(await (await fetch('/api/weather')).json()); } catch(e){}
+  try { applyWx(await call('/api/weather')); } catch(e){}
 }
 
 async function wxSearch(){
@@ -1649,12 +2103,10 @@ async function wxSearch(){
   if (!q) return;
   show('wxMsg', 'Searching…', true);
   try {
-    const r = await fetch('/api/weather/search', {method:'POST', body: JSON.stringify({q})});
-    const results = await r.json();
-    if (!r.ok) throw new Error(results.error || 'search failed');
+    const results = await call('/api/weather/search', {q});
     document.getElementById('wxResults').innerHTML = results.length
       ? results.map(x => `<button class="ghost" style="width:100%;margin-bottom:6px;text-align:left;"
-          onclick='wxSet(${x.lat},${x.lon},${JSON.stringify(x.label)})'>📍 ${esc(x.label)}</button>`).join('')
+          onclick='wxSet(${x.lat},${x.lon},${esc(JSON.stringify(x.label))})'>📍 ${esc(x.label)}</button>`).join('')
       : '<div class="empty">No matches</div>';
     show('wxMsg', '', true);
   } catch(e){ show('wxMsg', e.message, false); }
@@ -1662,9 +2114,7 @@ async function wxSearch(){
 
 async function wxSet(lat, lon, label){
   try {
-    const r = await fetch('/api/weather/set', {method:'POST',
-      body: JSON.stringify({lat, lon, label, unit: wxState.unit || 'f'})});
-    applyWx(await r.json());
+    applyWx(await call('/api/weather/set', {lat, lon, label, unit: wxState.unit || 'f'}));
     document.getElementById('wxResults').innerHTML = '';
     document.getElementById('wxQ').value = '';
     show('wxMsg', '✓ Weather is on', true);
@@ -1672,14 +2122,12 @@ async function wxSet(lat, lon, label){
 }
 
 async function wxUnit(u){
-  try {
-    const r = await fetch('/api/weather/set', {method:'POST', body: JSON.stringify({unit: u})});
-    applyWx(await r.json());
-  } catch(e){ show('wxMsg', e.message, false); }
+  try { applyWx(await call('/api/weather/set', {unit: u})); }
+  catch(e){ show('wxMsg', e.message, false); }
 }
 
 async function wxClear(){
-  try { applyWx(await (await fetch('/api/weather/clear', {method:'POST'})).json()); }
+  try { applyWx(await call('/api/weather/clear', {})); }
   catch(e){ show('wxMsg', e.message, false); }
 }
 
@@ -1705,7 +2153,7 @@ function renderMembers(){
 }
 
 async function loadMembers(){
-  try { members = await (await fetch('/api/members')).json(); renderMembers(); }
+  try { members = await call('/api/members'); renderMembers(); }
   catch(e){ show('memMsg', e.message, false); }
 }
 
@@ -1717,9 +2165,7 @@ function addMemberRow(){
 
 async function saveMembers(){
   try {
-    const r = await fetch('/api/members', {method:'POST', body: JSON.stringify(members)});
-    const body = await r.json();
-    if (!r.ok) throw new Error(body.error || 'failed');
+    const body = await call('/api/members', members);
     members = body; renderMembers();
     show('memMsg', '✓ Saved', true);
   } catch(e){ show('memMsg', e.message, false); }
@@ -1735,7 +2181,7 @@ function applyAi(st){
   const ready = st.enabled && st.hasKey;
   document.getElementById('aiRecipeRow').style.display = ready ? 'flex' : 'none';
   if (ready) aiMealDays();
-  showTab(currentTabName); // re-apply tab visibility with the new AI state
+  ['aiImportCard', 'aiMealCard'].forEach(id => document.getElementById(id).style.display = ready ? '' : 'none');
   const row = document.getElementById('aiModelRow');
   if (st.hasKey && st.models.length) {
     row.style.display = 'block';
@@ -1745,13 +2191,11 @@ function applyAi(st){
 }
 
 async function loadAi(){
-  try { applyAi(await (await fetch('/api/ai')).json()); } catch(e){}
+  try { applyAi(await call('/api/ai')); } catch(e){}
 }
 
 async function aiPost(body, msgId){
-  const r = await fetch('/api/ai', {method:'POST', body: JSON.stringify(body)});
-  const data = await r.json();
-  if (!r.ok) throw new Error(data.error || 'failed');
+  const data = await call('/api/ai', body);
   applyAi(data);
   return data;
 }
@@ -1796,9 +2240,7 @@ async function aiImport(){
     body.mime = file.type || 'image/jpeg';
   }
   try {
-    const r = await fetch('/api/ai/import', {method:'POST', body: JSON.stringify(body)});
-    const props = await r.json();
-    if (!r.ok) throw new Error(props.error || 'failed');
+    const props = await call('/api/ai/import', body);
     aiProps = props;
     renderProposals();
     const n = props.events.length + props.listItems.length + props.chores.length;
@@ -1830,9 +2272,7 @@ async function aiApply(){
     picked[cb.dataset.kind].push(aiProps[cb.dataset.kind][cb.dataset.i]));
   show('aiImpMsg', 'Adding…', true);
   try {
-    const r = await fetch('/api/ai/apply', {method:'POST', body: JSON.stringify(picked)});
-    const res = await r.json();
-    if (!r.ok) throw new Error(res.error || 'failed');
+    const res = await call('/api/ai/apply', picked);
     document.getElementById('aiProposals').innerHTML = '';
     document.getElementById('aiText').value = '';
     document.getElementById('aiPhoto').value = '';
@@ -1859,13 +2299,11 @@ async function aiPlanMeal(){
   if (!dish) return show('aiMealMsg', 'Name a dish first', false);
   show('aiMealMsg', '✨ Writing the recipe and planning it…', true);
   try {
-    const r = await fetch('/api/ai/meal', {method:'POST', body: JSON.stringify({
+    const res = await call('/api/ai/meal', {
       dish,
       date: document.getElementById('aiMealDay').value,
       slot: document.getElementById('aiMealSlot').value,
-      groceries: document.getElementById('aiMealGroceries').checked})});
-    const res = await r.json();
-    if (!r.ok) throw new Error(res.error || 'failed');
+      groceries: document.getElementById('aiMealGroceries').checked});
     document.getElementById('aiMealDish').value = '';
     loadMeals();
     show('aiMealMsg', `✓ "${res.title}" is planned${res.groceriesAdded ? ` — shopping list "${res.listName}" created with ${res.groceriesAdded} items (Lists tab)` : ''}`, true);
@@ -1877,9 +2315,7 @@ async function aiRecipe(){
   if (!dish) return show('recipeMsg', 'Name a dish first', false);
   show('recipeMsg', '✨ Writing the recipe…', true);
   try {
-    const r = await fetch('/api/ai/recipe', {method:'POST', body: JSON.stringify({dish})});
-    const rec = await r.json();
-    if (!r.ok) throw new Error(rec.error || 'failed');
+    const rec = await call('/api/ai/recipe', {dish});
     document.getElementById('rcTitle').value = rec.title;
     document.getElementById('rcIngredients').value = rec.ingredients;
     document.getElementById('rcSteps').value = rec.steps;
@@ -1914,18 +2350,19 @@ const WIZ_STEPS = [
   { kicker: 'STEP 1 · FAMILY', title: 'Who’s in the family?',
     body: () => `
       <div class="wiz-sub">Each person gets a color that follows them everywhere —
-      their events, their chores, their stars. (Later, on the Family tab, you can
+      their events, their chores, their stars. (Later, under More → People, you can
       also give each kid an optional PIN so only they can check off their chores.)</div>
       <div class="card" id="wizMembersBox"></div>
       <button class="ghost" style="width:100%;" onclick="wizAddMemberRow()">+ Add another person</button>`,
     onShow: async () => {
-      try { wizMembers = await (await fetch('/api/members')).json(); } catch(e){ wizMembers = []; }
+      wizMembers = null; // never save over a family that didn't load
+      try { wizMembers = await call('/api/members'); } catch(e){ return toast(e.message); }
       if (!wizMembers.length) wizMembers = [{name:'', color: WIZ_PALETTE[0]}];
       wizRenderMembers();
     },
     onNext: async () => {
-      const keep = wizMembers.filter(m => m.name.trim());
-      if (keep.length) await fetch('/api/members', {method:'POST', body: JSON.stringify(keep)});
+      const keep = (wizMembers || []).filter(m => m.name.trim());
+      if (keep.length) await call('/api/members', keep);
       return true;
     } },
 
@@ -1964,7 +2401,7 @@ const WIZ_STEPS = [
         <div id="wizIcBox"></div>
       </div>
       <div class="wiz-sub" style="font-size:13px;">Prefer Google Calendar? That setup has a few
-      more steps — find it later under <strong>Settings → Two-way sync</strong>.
+      more steps — find it later under <strong>More → Calendars</strong>.
       This is completely skippable: the board works great read-only.</div>`,
     onShow: () => wizRenderIcloud(),
     next: 'Continue' },
@@ -2025,14 +2462,13 @@ const WIZ_STEPS = [
       </div>`,
     onShow: async () => {
       try {
-        const f = await (await fetch('/api/features')).json();
+        const f = await call('/api/features');
         document.getElementById('wizRoutines').checked = !!f.routines;
       } catch(e){}
     },
     onNext: async () => {
       try {
-        await fetch('/api/features', {method:'POST', body: JSON.stringify({
-          routines: document.getElementById('wizRoutines').checked })});
+        await call('/api/features', {routines: document.getElementById('wizRoutines').checked});
       } catch(e){}
       return true;
     },
@@ -2056,11 +2492,7 @@ const WIZ_STEPS = [
     onNext: async () => {
       const key = document.getElementById('wizAiKey').value.trim();
       if (key) {
-        const r = await fetch('/api/ai', {method:'POST', body: JSON.stringify({enabled:true, key})});
-        if (!r.ok) {
-          show('wizAiMsg', (await r.json()).error || 'key check failed', false);
-          throw new Error('stay');
-        }
+        await call('/api/ai', {enabled:true, key});
       }
       return true;
     } },
@@ -2106,7 +2538,7 @@ const WIZ_STEPS = [
       </div>`,
     onShow: async () => {
       try {
-        const sc = await (await fetch('/api/scale')).json();
+        const sc = await call('/api/scale');
         const slider = document.getElementById('wizScale');
         slider.value = Math.round(sc.scale * 100);
         document.getElementById('wizScaleVal').textContent = slider.value + '%';
@@ -2114,12 +2546,11 @@ const WIZ_STEPS = [
           document.getElementById('wizScaleVal').textContent = slider.value + '%';
           pumpScalePreview(slider.value);
         });
-        slider.addEventListener('change', () =>
-          fetch('/api/scale', {method:'POST', body: JSON.stringify({scale: slider.value/100})}));
-        const sv = await (await fetch('/api/screensaver')).json();
+        slider.addEventListener('change', () => call('/api/scale', {scale: slider.value/100}).catch(e => toast(e.message)));
+        const sv = await call('/api/screensaver');
         document.querySelectorAll('input[name=wizIdle]').forEach(r => r.checked = (r.value === sv.mode));
         document.getElementById('wizIdleMins').value = sv.yieldMinutes;
-        const ly = await (await fetch('/api/layout')).json();
+        const ly = await call('/api/layout');
         document.getElementById('wizTheme').value = ly.theme;
         document.getElementById('wizOrient').value = ly.orientation;
       } catch(e){}
@@ -2128,12 +2559,8 @@ const WIZ_STEPS = [
       try {
         const mode = document.querySelector('input[name=wizIdle]:checked');
         const mins = parseInt(document.getElementById('wizIdleMins').value, 10);
-        await fetch('/api/screensaver', {method:'POST', body: JSON.stringify({
-          mode: mode ? mode.value : 'off',
-          yieldMinutes: isNaN(mins) ? 10 : mins })});
-        await fetch('/api/layout', {method:'POST', body: JSON.stringify({
-          theme: document.getElementById('wizTheme').value,
-          orientation: document.getElementById('wizOrient').value })});
+        await call('/api/screensaver', {mode: mode ? mode.value : 'off', yieldMinutes: isNaN(mins) ? 10 : mins});
+        await call('/api/layout', {theme: document.getElementById('wizTheme').value, orientation: document.getElementById('wizOrient').value});
       } catch(e){}
       return true;
     } },
@@ -2161,7 +2588,7 @@ const WIZ_STEPS = [
       </div>`,
     onShow: async () => {
       try {
-        const st = await (await fetch('/api/familysync')).json();
+        const st = await call('/api/familysync');
         document.querySelectorAll('input[name=wizSync]').forEach(r => r.checked = (r.value === st.role));
         document.getElementById('wizSyncHub').value = st.manualHub || '';
       } catch(e){}
@@ -2169,9 +2596,7 @@ const WIZ_STEPS = [
     onNext: async () => {
       try {
         const role = document.querySelector('input[name=wizSync]:checked');
-        await fetch('/api/familysync', {method:'POST', body: JSON.stringify({
-          role: role ? role.value : 'solo',
-          manualHub: document.getElementById('wizSyncHub').value })});
+        await call('/api/familysync', {role: role ? role.value : 'solo', manualHub: document.getElementById('wizSyncHub').value});
       } catch(e){}
       return true;
     } },
@@ -2187,7 +2612,7 @@ const WIZ_STEPS = [
           goes to the right place instead of the calendar.</li>
           <li><strong>Chores &amp; stars, lists, meals</strong> (and optional
           <strong>routines</strong>) each have a tab on the board and here — switch any of
-          them on or off under Settings → Board tabs.</li>
+          them on or off under More → Portal tabs.</li>
           <li><strong>Add this page to your home screen</strong> (Share → Add to Home
           Screen) and it opens like an app.</li>
         </ol>
@@ -2217,7 +2642,8 @@ async function wizGo(dir){
     const s = WIZ_STEPS[wizStep];
     if (s.onNext) {
       try { await s.onNext(); }
-      catch(e){ return; } // validation failed — stay on this step
+      catch(e){ return toast(e.message); } // stay on this step
+      if (WIZ_STEPS[wizStep] !== s) return; // tapped twice
     }
     if (wizStep === WIZ_STEPS.length - 1) return exitWizard();
   }
@@ -2235,12 +2661,12 @@ function showWizard(){
 async function exitWizard(){
   try { await fetch('/api/setup', {method:'POST', body:'{}'}); } catch(e){}
   document.getElementById('wizard').style.display = 'none';
-  load(); loadSaver(); loadEffects(); loadFeatures(); loadSync(); loadWriters(); loadScale(); loadWx(); loadPin();
+  loadAll(); refresh();
 }
 
 async function maybeStartWizard(){
   try {
-    if ((await (await fetch('/api/setup')).json()).fresh) showWizard();
+    if ((await call('/api/setup')).fresh) showWizard();
   } catch(e){}
 }
 
@@ -2255,13 +2681,14 @@ function wizRenderMembers(){
     </div>`).join('');
 }
 function wizAddMemberRow(){
+  if (!wizMembers) return;
   wizMembers.push({name:'', color: WIZ_PALETTE[wizMembers.length % WIZ_PALETTE.length]});
   wizRenderMembers();
 }
 
 async function wizRefreshCals(){
   try {
-    const feeds = await (await fetch('/api/config')).json();
+    const feeds = await call('/api/config');
     document.getElementById('wizCalList').innerHTML = feeds.map(f => `
       <div class="cal-row">
         <div class="dot" style="background:${esc(f.color)}"></div>
@@ -2278,13 +2705,10 @@ async function wizAddCal(){
   if (!/^https?:\/\//.test(url)) return show('wizCalMsg', 'Paste the full link (https:// or webcal://)', false);
   show('wizCalMsg', 'Checking the link…', true);
   try {
-    const v = await fetch('/api/validate', {method:'POST', body: JSON.stringify({url})});
-    const vb = await v.json();
-    if (!v.ok) throw new Error(vb.error || 'check failed');
-    const feeds = await (await fetch('/api/config')).json();
+    const vb = await call('/api/validate', {url});
+    const feeds = await call('/api/config');
     feeds.push({name, color, url, kind:'calendar'});
-    const r = await fetch('/api/config', {method:'POST', body: JSON.stringify(feeds)});
-    if (!r.ok) throw new Error((await r.json()).error || 'save failed');
+    await call('/api/config', feeds);
     document.getElementById('wizCalName').value = '';
     document.getElementById('wizCalUrl').value = '';
     show('wizCalMsg', `✓ Added — found ${vb.events} events`, true);
@@ -2295,10 +2719,12 @@ async function wizAddCal(){
 async function wizRenderIcloud(){
   let connected = false, email = '';
   try {
-    const w = await (await fetch('/api/writers')).json();
+    const w = await call('/api/writers');
     connected = w.icloud.connected; email = w.icloud.email;
   } catch(e){}
-  document.getElementById('wizIcBox').innerHTML = connected
+  const box = document.getElementById('wizIcBox');
+  if (!box) return; // on another step by now
+  box.innerHTML = connected
     ? `<div style="font-size:14px;margin-top:8px;">✓ Connected as <strong>${esc(email)}</strong></div>`
     : `
       <input type="text" id="wizIcEmail" placeholder="Apple ID (name@icloud.com)" autocomplete="off">
@@ -2318,9 +2744,7 @@ async function wizConnectIcloud(){
   if (!email || !password) return show('wizIcMsg', 'Enter both fields (or just continue)', false);
   show('wizIcMsg', 'Connecting…', true);
   try {
-    const r = await fetch('/api/icloud/connect', {method:'POST', body: JSON.stringify({email, password})});
-    const body = await r.json();
-    if (!r.ok) throw new Error(body.error || 'failed');
+    const body = await call('/api/icloud/connect', {email, password});
     wizRenderIcloud();
   } catch(e){ show('wizIcMsg', e.message, false); }
 }
@@ -2330,32 +2754,27 @@ async function wizWxSearch(){
   if (!q) return;
   show('wizWxMsg', 'Searching…', true);
   try {
-    const r = await fetch('/api/weather/search', {method:'POST', body: JSON.stringify({q})});
-    const results = await r.json();
-    if (!r.ok) throw new Error(results.error || 'search failed');
+    const results = await call('/api/weather/search', {q});
     document.getElementById('wizWxResults').innerHTML = results.map(x =>
       `<button class="ghost" style="width:100%;margin-bottom:6px;text-align:left;"
-        onclick='wizWxSet(${x.lat},${x.lon},${JSON.stringify(x.label)})'>📍 ${esc(x.label)}</button>`).join('')
+        onclick='wizWxSet(${x.lat},${x.lon},${esc(JSON.stringify(x.label))})'>📍 ${esc(x.label)}</button>`).join('')
       || '<div class="empty">No matches</div>';
     show('wizWxMsg', '', true);
   } catch(e){ show('wizWxMsg', e.message, false); }
 }
 async function wizWxSet(lat, lon, label){
   try {
-    await fetch('/api/weather/set', {method:'POST', body: JSON.stringify({lat, lon, label, unit:'f'})});
+    await call('/api/weather/set', {lat, lon, label, unit:'f'});
     document.getElementById('wizWxResults').innerHTML = '';
     show('wizWxMsg', '✓ Weather is on for ' + label, true);
   } catch(e){ show('wizWxMsg', e.message, false); }
 }
 
 document.querySelectorAll('.selfurl').forEach(e => e.textContent = location.host);
-maybeStartWizard();
-showTab('calendar');
-load();
 // ----- board layout (week start / default view / orientation) -----
 async function loadLayout(){
   try {
-    const l = await (await fetch('/api/layout')).json();
+    const l = await call('/api/layout');
     document.getElementById('weekStart').value = l.weekStart;
     document.getElementById('defaultView').value = l.defaultView;
     document.getElementById('orientation').value = l.orientation;
@@ -2379,17 +2798,101 @@ async function saveLayout(){
     theme: document.getElementById('theme').value
   };
   try {
-    const r = await fetch('/api/layout', {method:'POST', body: JSON.stringify(body)});
-    if (!r.ok) throw new Error((await r.json()).error || 'failed');
+    await call('/api/layout', body);
     show('layoutMsg', '✓ Saved', true);
   } catch(e){ show('layoutMsg', e.message, false); }
+}
+
+// ----- cloud backup -----
+function applyBackup(st){
+  const el = id => document.getElementById(id), on = (id, v) => el(id).style.display = v ? '' : 'none';
+  el('bkPassLabel').textContent = st.hasPassword ? '1. Password is set ✓ (enter a new one to change it)' : '1. Choose a backup password';
+  on('bkDriveBox', !st.drive); on('bkNeedGoogle', !st.google); on('bkAllow', st.google);
+  el('bkEvery').value = st.every;
+  el('bkNow').disabled = !(st.drive && st.hasPassword);
+  el('bkEvery').disabled = el('bkNow').disabled && st.every === 'off'; // turning it off must always work
+  el('bkDownload').disabled = !st.hasPassword;
+  const when = t => new Date(t).toLocaleString([], {dateStyle:'medium', timeStyle:'short'});
+  on('bkUndo', st.undoTime);
+  el('bkUndo').textContent = 'Go back to the setup from ' + when(st.undoTime);
+  const last = st.lastOk ? 'Last backup: <strong>' + esc(when(st.lastOk)) + '</strong>' : 'No backup yet.';
+  const bad = st.error ? 'Last try failed: ' + esc(st.error) : st.overdue ? 'Backups are being missed. Check the Portal is on and online.' : '';
+  el('bkStatus').innerHTML = last + (bad ? `<div style="color:#b3402f;margin-top:4px;">${bad}</div>` : '');
+}
+async function loadBackup(){ try { applyBackup(await call('/api/backup')); } catch(e){} }
+async function bkPost(body, done){
+  show('bkMsg', 'Working…', true);
+  try { applyBackup(await call('/api/backup', body)); show('bkMsg', done, true); }
+  catch(e){ show('bkMsg', e.message, false); loadBackup(); }
+}
+async function bkSetPass(){
+  const f = document.getElementById('bkPass');
+  await bkPost({password: f.value}, '✓ Password saved. Older backups still need the password they were made with.');
+  f.value = '';
+}
+async function bkBegin(){
+  try {
+    document.getElementById('bkAuthLink').href = (await call('/api/google/begin', {drive:true})).authUrl;
+    document.getElementById('bkStep2').style.display = '';
+  } catch(e){ show('bkMsg', e.message, false); }
+}
+async function bkFinish(){
+  try {
+    applyWriters(await call('/api/google/code', {code: document.getElementById('bkCode').value.trim()}));
+    const st = await call('/api/backup'); applyBackup(st);
+    show('bkMsg', st.drive ? '✓ Google Drive allowed' : 'Drive wasn’t allowed. Sign in again and tick the Google Drive box.', st.drive);
+  } catch(e){ show('bkMsg', e.message, false); }
+}
+async function bkLoadCopies(){
+  const sel = document.getElementById('bkCopies');
+  try {
+    const list = await call('/api/backup/copies');
+    sel.innerHTML = list.map(c => `<option value="${esc(c.id)}">${esc(new Date(c.created).toLocaleString([], {dateStyle:'medium', timeStyle:'short'}))}${c.thisPortal ? '' : ' (another Portal)'}</option>`).join('');
+    sel.style.display = list.length ? '' : 'none';
+    document.getElementById('bkFile').value = '';
+    show('bkRestoreMsg', list.length ? '' : 'No backups found in Google Drive', !!list.length);
+  } catch(e){ show('bkRestoreMsg', e.message, false); }
+}
+async function bkRestore(){
+  const file = document.getElementById('bkFile').files[0], id = document.getElementById('bkCopies').value;
+  if (!file && !id) return show('bkRestoreMsg', 'Choose a backup first', false);
+  if (!confirm('Replace everything on this Portal with that backup?')) return;
+  show('bkRestoreMsg', 'Restoring…', true);
+  try {
+    const body = {password: document.getElementById('bkRestorePass').value};
+    if (file) body.file = await file.text(); else body.id = id;
+    await call('/api/backup/restore', body);
+    show('bkRestoreMsg', '✓ Restored. Reloading…', true); setTimeout(() => location.reload(), 1200);
+  } catch(e){ show('bkRestoreMsg', e.message, false); loadBackup(); }
+}
+async function bkUndoRestore(){
+  if (!confirm(document.getElementById('bkUndo').textContent + '? What\'s here now is kept, so you can switch back again.')) return;
+  try { await call('/api/backup/restore', {undo:true}); location.reload(); }
+  catch(e){ show('bkRestoreMsg', e.message, false); }
+}
+
+// ----- version -----
+let version = null;
+async function loadVersion(){
+  const box = document.getElementById('verBox');
+  try {
+    const v = version = await call('/api/version');
+    const on = t => new Date(t).toLocaleDateString([], {day:'numeric', month:'short', year:'numeric'});
+    const news = !v.latest ? 'Couldn’t check for a newer one. Is the Portal online?'
+      : v.compared < 0 ? `<strong>Version ${esc(v.latest)} is out.</strong> <a href="${esc(v.url)}" target="_blank" rel="noopener">See what’s new and update</a>`
+      : v.compared === 0 ? 'You have the latest release.' : 'Yours is newer than the latest release.';
+    box.innerHTML = `On this Portal: <strong>${esc(v.version)}</strong>, installed ${on(v.installedAt)}<br>` +
+      (v.latest ? `Latest release: <strong>${esc(v.latest)}</strong>, from ${on(v.published)}<br>` : '') + news +
+      (v.official ? '' : '<br>This is a separate build. A release installs next to it and doesn’t update it.');
+  } catch(e){ box.textContent = e.message; }
 }
 
 // ----- backup / clone -----
 async function exportConfig(){
   show('cfgMsg', 'Exporting…', true);
   try {
-    const blob = await (await fetch('/api/export')).text();
+    const r = await fetch('/api/export'), blob = await r.text();
+    if (!r.ok) throw new Error('The Portal did not answer');
     document.getElementById('cfgBlob').value = blob.trim();
     show('cfgMsg', '✓ Copied below — paste it into another Portal to clone this one', true);
   } catch(e){ show('cfgMsg', e.message, false); }
@@ -2407,16 +2910,16 @@ async function importConfig(){
   } catch(e){ show('cfgMsg', e.message, false); }
 }
 
-loadSaver();
-loadEffects();
-loadFeatures();
-loadSync();
-loadWriters();
-loadScale();
-loadWx();
-loadPin();
-loadLayout();
-loadAi();
+/** Everything the settings pages show. app.js calls this once it has loaded. */
+function loadAll(){
+  [load, loadSaver, loadPairing, loadBackup, loadEffects, timerAct, loadAlarm, loadFeatures, loadSync,
+    loadWriters, loadScale, loadVersion, loadWx, loadPin, loadLayout, loadAi].forEach(f => f());
+}
 </script>
+<nav id="bar" aria-label="Main"></nav>
+<div id="toast" role="status" hidden></div>
+<div id="sheet" role="dialog" aria-modal="true" hidden><div tabindex="-1"></div></div>
+<script src="/quick.js"></script>
+<script src="/app.js"></script>
 </body>
 </html>

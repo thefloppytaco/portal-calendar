@@ -3,6 +3,8 @@ package com.portal.calendar
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import java.util.Calendar
 
 /**
@@ -112,8 +114,21 @@ object CalDav {
 
     /** Creates a VEVENT in the given calendar collection; returns its UID. */
     fun addEventTo(ctx: Context, target: String, title: String,
-                   startMillis: Long, endMillis: Long, allDay: Boolean): String {
-        return client(ctx).addEvent(target, title, startMillis, endMillis, allDay)
+                   startMillis: Long, endMillis: Long, allDay: Boolean,
+                   repeat: IcsText.Repeat = IcsText.Repeat.NEVER): String {
+        return client(ctx).addEvent(target, title, startMillis, endMillis, allDay, repeat)
+    }
+
+    /**
+     * Changes the VEVENT with this UID in the calendar at [calendarHref], or without one on
+     * whichever connected calendar holds it. False if it isn't there.
+     */
+    fun editByUid(ctx: Context, calendarHref: String?, uid: String, title: String?, oldTitle: String,
+                  timing: IcsText.Timing?): Boolean {
+        val hrefs = calendars(ctx).map { it.href }
+        if (calendarHref != null && !CalDavXml.isOnAccount(calendarHref, server(ctx), hrefs))
+            throw IllegalArgumentException("not on the connected CalDAV account")
+        return client(ctx).editByUid(calendarHref?.let { listOf(it) } ?: hrefs, uid, title, oldTitle, timing)
     }
 
     /**
@@ -126,22 +141,28 @@ object CalDav {
         return c.deleteByUid(calendars(ctx).map { it.href }, uid)
     }
 
+    fun daysBetween(start: Long, end: Long): Int = Math.round((end - start) / 86_400_000.0).toInt().coerceAtLeast(1)
+
+    fun addDays(start: Long, days: Int): Long =
+        Calendar.getInstance().apply { timeInMillis = start; add(Calendar.DAY_OF_MONTH, days) }.timeInMillis
+
     /** Builds start/end millis from the config page's form fields (device tz). */
     fun eventWindow(date: String, time: String?, durationMins: Int, allDay: Boolean): Pair<Long, Long> {
-        val parts = date.split("-").map { it.toInt() }
+        val day = Data.checkDate(date)
         val cal = Calendar.getInstance()
         cal.clear()
-        cal.set(parts[0], parts[1] - 1, parts[2])
+        cal.set(day.year, day.monthValue - 1, day.dayOfMonth)
         return if (allDay) {
             val start = cal.timeInMillis
             cal.add(Calendar.DAY_OF_MONTH, 1)
             start to cal.timeInMillis
         } else {
-            val t = (time ?: "12:00").split(":").map { it.toInt() }
-            cal.set(Calendar.HOUR_OF_DAY, t[0])
-            cal.set(Calendar.MINUTE, t[1])
+            val t = runCatching { LocalTime.parse(time ?: "12:00", DateTimeFormatter.ofPattern("H:mm[:ss]")) }
+                .getOrElse { throw IllegalArgumentException("that isn't a time") }
+            cal.set(Calendar.HOUR_OF_DAY, t.hour)
+            cal.set(Calendar.MINUTE, t.minute)
             val start = cal.timeInMillis
-            start to start + durationMins * 60_000L
+            start to start + durationMins.coerceAtLeast(1) * 60_000L
         }
     }
 }

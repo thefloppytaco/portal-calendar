@@ -4,6 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
+import java.time.LocalDate
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -52,6 +53,10 @@ object Chores {
             val d = done.getJSONObject(i)
             if (d.optString("date") == today) doneToday.put(d.optString("choreId"))
         }
+
+        // Shared chores show whoever's turn it is, so everything downstream just sees memberId.
+        val whose = turnResolver(ctx)
+        chores.objects().forEach { it.put("memberId", whose(it, today)) }
 
         val choreMember = HashMap<String, String>()
         for (i in 0 until chores.length()) {
@@ -121,9 +126,15 @@ object Chores {
                 if (title.isEmpty()) throw IllegalArgumentException("the chore needs a name")
                 // One chore per assignee — "memberIds" assigns several kids at once.
                 val ids = action.optJSONArray("memberIds")
-                val targets = if (ids != null && ids.length() > 0)
+                val people = if (ids != null && ids.length() > 0)
                     (0 until ids.length()).map { ids.optString(it) }
                 else listOf(action.optString("memberId"))
+                // ...unless they take turns, which is one chore that moves between them.
+                val turns = action.optString("turns").takeIf {
+                    it in listOf(ChoreTurns.EACH_TIME, ChoreTurns.EACH_WEEK) &&
+                        people.size > 1 && !action.optBoolean("oneTime")
+                }
+                val targets = if (turns != null) people.take(1) else people
                 Data.mutate(ctx, FILE) { arr ->
                     for (mid in targets) {
                         val chore = JSONObject()
@@ -133,11 +144,15 @@ object Chores {
                             .put("icon", action.optString("icon").ifEmpty { "⭐" })
                         if (action.optBoolean("oneTime", false)) {
                             chore.put("oneTime", true)
-                            chore.put("date", action.optString("date").ifEmpty { dayFmt().format(Date()) })
+                            chore.put("date", action.optString("date").ifEmpty { dayFmt().format(Date()) }
+                                .also { Data.checkDate(it) })
                         } else {
                             chore.put("days", action.optJSONArray("days")
                                 ?: JSONArray(listOf(1, 2, 3, 4, 5, 6, 7)))
                         }
+                        if (turns != null) chore.put("turns", turns)
+                            .put("turnIds", JSONArray(people)).put("turnStart", dayFmt().format(Date()))
+                            .put("turnWeekStart", ConfigStore(ctx).weekStartResolved())
                         arr.put(chore)
                     }
                 }
@@ -173,7 +188,7 @@ object Chores {
                 val memberId = Data.readArray(ctx, FILE).let { arr ->
                     (0 until arr.length()).map { arr.getJSONObject(it) }
                         .firstOrNull { it.optString("id") == id }
-                        ?.optString("memberId").orEmpty()
+                        ?.let { turnResolver(ctx)(it, today) }.orEmpty()
                 }
                 Data.mutate(ctx, DONE) { done ->
                     var removed = false
@@ -185,7 +200,15 @@ object Chores {
                     }
                     if (!removed) done.put(JSONObject()
                         .put("choreId", id).put("date", today).put("memberId", memberId))
-                    prune(done)
+                    prune(ctx, done)
+                }
+            }
+            "setAlarm" -> { // "HH:mm" to ring at then unless it's already done, "" for none
+                val id = action.getString("choreId")
+                val key = if (action.getString("edge") == "Start") "alarmStart" else "alarmEnd"
+                val time = EventAlarmPlan.checkTime(action.getString("time"))
+                Data.mutate(ctx, FILE) { arr ->
+                    arr.objects().find { it.optString("id") == id }?.put(key, time)
                 }
             }
             "setGoal" -> {
@@ -207,6 +230,26 @@ object Chores {
         return statusJson(ctx)
     }
 
+    /** Finds who a chore belongs to on a yyyy-MM-dd date, skipping people no longer in the family. */
+    fun turnResolver(ctx: Context): (chore: JSONObject, date: String) -> String {
+        val family = Members.all(ctx).map { it.id }
+        val weekStart = ConfigStore(ctx).weekStartResolved()
+        return { chore, date ->
+            val ids = chore.optJSONArray("turnIds")
+            if (ids == null) chore.optString("memberId")
+            else {
+                val days = chore.optJSONArray("days")
+                // The chore's own week start, as Portals in sync can have different settings.
+                ChoreTurns.whose(
+                    (0 until ids.length()).map { ids.optString(it) }.filter { it in family },
+                    chore.optString("turns"),
+                    if (days == null) (1..7).toSet() else (0 until days.length()).map { days.optInt(it) }.toSet(),
+                    LocalDate.parse(chore.getString("turnStart")), LocalDate.parse(date),
+                    chore.optInt("turnWeekStart", weekStart))
+            }
+        }
+    }
+
     /** Due on a given yyyy-MM-dd date (+ its Calendar.DAY_OF_WEEK). */
     fun isDueOn(chore: JSONObject, date: String, dayOfWeek: Int): Boolean {
         if (chore.optBoolean("oneTime")) return chore.optString("date") == date
@@ -215,11 +258,21 @@ object Chores {
         return false
     }
 
-    private fun prune(done: JSONArray) {
+    /** Who earned each logged star, for the [Rewards] balance. */
+    fun starLog(ctx: Context): List<String> = Data.readArray(ctx, DONE).objects().map { it.optString("memberId") }
+
+    /** Old completions leave the log, but the stars stay spendable. */
+    private fun prune(ctx: Context, done: JSONArray) {
         val cutoff = Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, -60) }
         val cut = dayFmt().format(cutoff.time)
-        for (i in done.length() - 1 downTo 0)
-            if (done.getJSONObject(i).optString("date") < cut) done.remove(i)
+        val old = ArrayList<String>()
+        for (i in done.length() - 1 downTo 0) {
+            val d = done.getJSONObject(i)
+            if (d.optString("date") >= cut) continue
+            old.add(d.optString("memberId"))
+            done.remove(i)
+        }
+        Rewards.bank(ctx, StarBalance.of(emptyMap(), old, emptyList()))
     }
 
     private fun weekStartStr(ctx: Context): String {
