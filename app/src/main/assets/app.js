@@ -17,7 +17,7 @@ const ICON = {
 const PAGES = {
   Event: ['Event', 'New events also reach Google or Apple Calendar.'],
   Meals: ['Meals', 'What the family is eating this week.', () => loadMeals()],
-  Routines: ['Routines', 'Daily habits that start fresh each morning. No stars, just ticks.', () => loadRoutines()],
+  Routines: ['Routines', 'Every day, unless it says otherwise. Tap one to change or remove it.', () => loadRoutines()],
   Chores: ['Chores', 'Jobs that earn stars. Set times if you want the Portal to ring.', () => loadChores()],
   Rewards: ['Rewards', 'What stars can buy. Children ask on the Portal, and you say yes or no.', () => rewardAct()],
   Birthdays: ['Birthdays', 'Shown every year, with a countdown for the last 30 days.', () => birthdayAct()],
@@ -212,20 +212,12 @@ const forToday = items => {
   const now = new Date(), iso = Quick.iso(now);
   return items.filter(c => c.oneTime ? c.date === iso : (c.days || []).includes(now.getDay() + 1));
 };
-const ofSection = (items, sec) => items.filter(c => (c.section || 'morning') === sec).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
-/**
- * Everyone's routines for today: each part of the day once, and on a wide screen a column for each
- * person. Nothing at all if the family has none.
- */
+/** Everyone's routines for today. Nothing at all if the family has none. */
 function routinesToday() {
   if (!routineStatus.items.length) return '';
-  const known = routineStatus.members.map(m => m.id), mine = forToday(routineStatus.items), done = c => routineStatus.doneToday.includes(c.id);
-  const people = [...routineStatus.members.map(m => [m.name, m.color, mine.filter(c => c.memberId === m.id)]), ['Anyone', '#8b949e', mine.filter(c => !known.includes(c.memberId))]].filter(([, , list]) => list.length);
-  if (!people.length) return '<div class="card full"><h2>Routines today</h2>No routines today</div>';
-  return `<div class="card full"><h2>Routines today</h2><div class="plan" style="--people:${people.length}">
-    <div class="who"><span></span>${people.map(([name, color, list]) => `<div><i style="background:${esc(color)}"></i><b>${esc(name)}</b><span class="note">${list.filter(done).length} of ${list.length} done</span></div>`).join('')}</div>
-    ${Object.keys(SECTION_ICON).filter(sec => ofSection(mine, sec).length).map(sec => `<section><h3>${SECTION_ICON[sec]} ${SECTION_NAME[sec]}</h3>${people.map(([name, , list]) => `<div>${ofSection(list, sec).map(c =>
-      `<button class="plain tick" aria-pressed="${done(c)}" onclick="tick('routines', '${esc(c.id)}')"><span class="box">${svg(ICON.tick, 18)}</span><span class="what">${esc(c.title)}${routineTime(c) ? `<small>${esc(routineTime(c))}</small>` : ''}</span><span class="note whose">${esc(name)}</span></button>`).join('')}</div>`).join('')}</section>`).join('')}</div></div>`;
+  const done = c => routineStatus.doneToday.includes(c.id);
+  return `<div class="card full"><h2>Routines today</h2>${dayPlan(routineStatus.members, forToday(routineStatus.items), list => `${list.filter(done).length} of ${list.length} done`, (c, name) =>
+    `<button class="plain tick" aria-pressed="${done(c)}" onclick="tick('routines', '${esc(c.id)}')"><span class="box">${svg(ICON.tick, 18)}</span><span class="what">${esc(c.title)}${routineTime(c) ? `<small>${esc(routineTime(c))}</small>` : ''}</span><span class="note whose">${esc(name)}</span></button>`) || 'No routines today'}</div>`;
 }
 /** Whose birthday is next, as one of the boxes. */
 function birthdayBox() {
@@ -475,7 +467,7 @@ function kids() {
         <div class="meter"><div style="background:${esc(m.color)};width:${Math.min(100, stars / goal * 100)}%"></div></div>
         ${mine.map(c => tickRow(choreStatus.doneToday.includes(c.id), `${c.icon || '⭐'} ${c.title}`, '', `tick('chores', '${esc(c.id)}')`)).join('')}
         ${Object.keys(SECTION_ICON).map(sec => { const part = ofSection(habits, sec); return part.length ? `<h3 class="part">${SECTION_ICON[sec]} ${SECTION_NAME[sec]}</h3>` +
-          part.map(c => tickRow(routineStatus.doneToday.includes(c.id), (c.icon && c.icon !== '✅' ? c.icon + ' ' : '') + c.title, routineTime(c), `tick('routines', '${esc(c.id)}')`)).join('') : ''; }).join('')}
+          part.map(c => tickRow(routineStatus.doneToday.includes(c.id), itemName(c), routineTime(c), `tick('routines', '${esc(c.id)}')`)).join('') : ''; }).join('')}
         ${mine.length + habits.length ? '' : '<div class="note" style="margin-top:8px">Nothing to do today</div>'}</div>`; }).join('') || '<div class="card empty">Add your family first, under More, People.</div>'}</div>
     <div class="btnrow">${['Chores', 'Routines', 'Rewards'].map(n => `<button class="ghost" style="padding:12px 6px" onclick="go('${n}')">${n}</button>`).join('')}</div>`];
 }
