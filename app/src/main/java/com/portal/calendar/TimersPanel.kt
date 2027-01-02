@@ -11,6 +11,8 @@ import org.json.JSONObject
 /** Running timers in the sidebar, and the pop-up that starts or changes one. */
 class TimersPanel(ctx: Context) : BoardPopup(ctx) {
     val strip = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+    /** Space to leave under the strip while it has timers in it. */
+    var gapBelow = 0
     private var timers = emptyList<KitchenTimer>()
     private val clocks = HashMap<String, MutableList<TextView>>()
     private var label = LABELS[0]
@@ -38,6 +40,7 @@ class TimersPanel(ctx: Context) : BoardPopup(ctx) {
         if (isOpen && open != null) {
             if (timers.any { it.id == open }) showCard("") else close()
         }
+        strip.setPadding(strip.paddingLeft, 0, strip.paddingRight, if (timers.isEmpty()) 0 else dp(gapBelow))
         FocusHighlight.enableDpadFocus(strip)
         tick()
     }

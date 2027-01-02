@@ -111,7 +111,7 @@ class App : Application() {
     fun removeDataListener(l: () -> Unit) = dataListeners.remove(l)
     private val dataChanged = Runnable {
         dataListeners.forEach { it() }
-        TaskHistory.note(this)
+        Stickers.note(this) // brings today's history up to date first
         EventAlarm.arm(this) // chores and routines can ring too
         Timers.arm(this)
     }

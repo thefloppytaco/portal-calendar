@@ -71,6 +71,14 @@ other in step over Wi-Fi — no account, no cloud.
 - Add chores on the board (`+ Add`, with a quick-pick bank that **learns your
   family's frequent chores**) or on the page; long-press a card to remove one.
 - Optional **per-kid PIN**: only that kid — or a parent — can check off their chores.
+- **Kids' home screen** (optional) — a big coloured panel for each child with today's jobs to
+  tap, and the clock, weather, next event and dinner along the top. Pick it under **Home
+  screen** in Settings, on the board or the page; it can also show just chores, routines,
+  lists or the calendar.
+- **Points, stickers and gems** — on the kids' home, a routine is worth 10 points, a chore 20,
+  and finishing a part of the day 20 more. Points never go down when stars are spent. They
+  earn bronze, silver, gold and platinum stickers over about six months, and now and then a
+  job hides a rare gem. Scores are in backups and shared between synced Portals.
 - **Rewards** — set what stars can buy ("Pick the film", 15 ⭐). A kid taps 🎁 by their
   name to ask, the stars are held, and a parent says yes or no on the board or the page.
   Saved stars don't expire, and spending them never lowers the weekly goal.

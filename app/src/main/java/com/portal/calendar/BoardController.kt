@@ -159,10 +159,20 @@ class BoardController(private val baseCtx: Context) {
     private class MonthCell(val wrap: LinearLayout, val num: TextView,
                             val box: LinearLayout, val more: TextView)
 
+    // Declared above the init block, or it would reset them after building the screen.
+    /** The home screen for kids, or null on the classic board. Its screens open around the same tabs. */
+    private var kids: KidsHome? = null
+    private var bookOverlay: StickerBookOverlay? = null
+    private var cheerOverlay: StickerCheer? = null
+    private val addMenu by lazy { ChoicePopup(ctx) }
+    private lateinit var tabArea: View
+    private var atHome = false
+
     val view: FrameLayout
 
     init {
         Palette.dark = store.isDark(baseCtx) // set BEFORE any view is built
+        Palette.kids = store.home() != ConfigStore.CLASSIC
         view = buildUi()
         setView(store.defaultView()) // open on the user's chosen view
     }
@@ -187,6 +197,7 @@ class BoardController(private val baseCtx: Context) {
 
     /** True when the board's built structure no longer matches the settings. */
     private fun needsRebuild() =
+        (store.home() == ConfigStore.CLASSIC) != (kids == null) ||
         store.uiScale() != uiScale ||
         store.weekStart() != builtWeekStart ||
         store.orientation() != builtOrientation ||
@@ -209,6 +220,7 @@ class BoardController(private val baseCtx: Context) {
             contentRow.scaleY = 1f
             statusLine = "Config updated — syncing…"
             renderAll()
+            if (atHome) goHome()
             doSync()
         }
     }
@@ -238,6 +250,9 @@ class BoardController(private val baseCtx: Context) {
         renderToday()
         rewardsOverlay.refresh()
         timers.render()
+        bookOverlay?.refresh()
+        kids?.tick()
+        if (atHome) kids?.render() // before the tabs, which are hidden now
         when (currentTab) {
             0 -> renderCalendar() // weather in week headers
             1 -> choresTab.render()
@@ -275,10 +290,11 @@ class BoardController(private val baseCtx: Context) {
             b.visibility = if (flags[i]) View.VISIBLE else View.GONE
         }
         (tabButtons[0].parent as View).visibility =
-            if (flags.drop(1).any { it }) View.VISIBLE else View.GONE
+            if (kids == null && flags.drop(1).any { it }) View.VISIBLE else View.GONE
         if (!flags[currentTab]) setTab(0)
+        kids?.showMenu(if (atHome) -1 else currentTab)
         if (::micFab.isInitialized)
-            micFab.visibility = if (Gemini.isReady(ctx)) View.VISIBLE else View.GONE
+            micFab.visibility = if (kids == null && Gemini.isReady(ctx)) View.VISIBLE else View.GONE
     }
 
     fun start() {
@@ -286,6 +302,7 @@ class BoardController(private val baseCtx: Context) {
         App.instance.addConfigListener(configListener)
         App.instance.addDataListener(dataListener)
         events = App.instance.lastEvents // paint instantly; sync refreshes shortly
+        if (kids != null) goHome(toNow = true)
         applyFeatures()
         exitButton.visibility = if (onExit != null) View.VISIBLE else View.GONE
         renderAll()
@@ -319,6 +336,9 @@ class BoardController(private val baseCtx: Context) {
             choreOverlay.visibility = View.GONE; closed = true
         }
         if (rewardsOverlay.close()) closed = true
+        if (cheerOverlay?.close() == true) closed = true
+        if (bookOverlay?.close() == true) closed = true
+        if (addMenu.close()) closed = true
         if (timers.close()) closed = true
         if (routineOverlay.visibility == View.VISIBLE) {
             hideKeyboard()
@@ -481,7 +501,8 @@ class BoardController(private val baseCtx: Context) {
         root.addView(row, FrameLayout.LayoutParams(MATCH, MATCH))
         contentRow = row
 
-        if (isPortrait()) {
+        if (store.home() != ConfigStore.CLASSIC) buildKidsHome(row)
+        else if (isPortrait()) {
             // Tall layout: the sidebar becomes a top strip (fixed height so its
             // weighted "today" scroll still has room), calendar fills below.
             row.orientation = LinearLayout.VERTICAL
@@ -505,11 +526,14 @@ class BoardController(private val baseCtx: Context) {
         root.addView(detailOverlay, FrameLayout.LayoutParams(MATCH, MATCH))
         choreOverlay = buildChoreOverlay()
         root.addView(choreOverlay, FrameLayout.LayoutParams(MATCH, MATCH))
-        rewardsOverlay = RewardsOverlay(ctx, asKid = { id, action ->
-            val kid = Members.byId(ctx, id)
-            askPin(Members.pin(ctx, id), "${kid?.name}'s PIN ⭐", action)
-        }, asParent = { requirePin(it) })
+        rewardsOverlay = RewardsOverlay(ctx, asKid = ::askKid, asParent = { requirePin(it) })
+        if (kids != null) {
+            bookOverlay = StickerBookOverlay(ctx, isPortrait(), ::askKid) { rewardsOverlay.show(it) }
+                .also { root.addView(it.overlay, FrameLayout.LayoutParams(MATCH, MATCH)) }
+            cheerOverlay = StickerCheer(ctx)
+        }
         root.addView(rewardsOverlay.overlay, FrameLayout.LayoutParams(MATCH, MATCH))
+        root.addView(addMenu.overlay, FrameLayout.LayoutParams(MATCH, MATCH))
         routineOverlay = buildRoutineOverlay()
         root.addView(routineOverlay, FrameLayout.LayoutParams(MATCH, MATCH))
         mealAiOverlay = buildMealAiOverlay()
@@ -526,7 +550,7 @@ class BoardController(private val baseCtx: Context) {
             gravity = Gravity.CENTER
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(ACCENT) }
             elevation = dp(6).toFloat()
-            visibility = if (Gemini.isReady(ctx)) View.VISIBLE else View.GONE
+            visibility = if (kids == null && Gemini.isReady(ctx)) View.VISIBLE else View.GONE
             setOnClickListener { requirePin { startVoice() } }
         }
         root.addView(micFab, FrameLayout.LayoutParams(dp(60), dp(60)).apply {
@@ -537,6 +561,7 @@ class BoardController(private val baseCtx: Context) {
         voiceOverlay = buildVoiceOverlay()
         root.addView(voiceOverlay, FrameLayout.LayoutParams(MATCH, MATCH))
 
+        cheerOverlay?.let { root.addView(it.overlay, FrameLayout.LayoutParams(MATCH, MATCH)) }
         // Topmost, touch-transparent layer for chore-completion confetti.
         celebration = CelebrationView(ctx)
         root.addView(celebration, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -545,6 +570,70 @@ class BoardController(private val baseCtx: Context) {
         root.addView(FocusHighlight(ctx), FrameLayout.LayoutParams(MATCH, MATCH))
         return root
     }
+
+    /** Runs the action once the kid's own PIN (if any) has been entered. */
+    private fun askKid(id: String, action: () -> Unit) =
+        askPin(Members.pin(ctx, id), "${Members.byId(ctx, id)?.name}'s PIN ⭐", action)
+
+    // ----------------------------------------------------------- kids' home
+
+    private fun buildKidsHome(box: LinearLayout) {
+        val home = KidsHome(ctx, store, isPortrait(), object : KidsHome.Host {
+            override val events get() = this@BoardController.events
+            override val canExit get() = onExit != null
+            override fun asKid(memberId: String, action: () -> Unit) = askKid(memberId, action)
+            override fun openTab(tab: Int) = if (tab < 0) goHome(toNow = true) else { atHome = false; setTab(tab) }
+            override fun openEvent(event: EventInstance) = showDetails(event)
+            override fun openSettings() = requirePin { showSettingsOverlay() }
+            override fun openBook(memberId: String) { bookOverlay?.show(memberId) }
+            override fun add() = showAddMenu()
+            override fun speak() = requirePin { startVoice() }
+            override fun exit() { onExit?.invoke() }
+            override fun cheer(member: Member, win: StickerBook.Win, score: StickerBook.Score) { cheerOverlay?.show(member, win, score) }
+            override fun sparkle(at: View) = celebrateAt(at, false)
+        })
+        kids = home
+        box.orientation = LinearLayout.VERTICAL
+        box.setBackgroundColor(KidsStyle.PAGE)
+        box.setPadding(dp(20), dp(16), dp(20), dp(10))
+        box.addView(home.header, lpMatchWrap(bottom = dp(14)))
+        buildSidebar() // not shown, but the board keeps its clock, list and status lines up to date
+        (timers.strip.parent as? android.view.ViewGroup)?.removeView(timers.strip)
+        timers.gapBelow = 12
+        box.addView(timers.strip, lpMatchWrap())
+        box.addView(FrameLayout(ctx).apply {
+            tabArea = buildMainArea()
+            addView(tabArea, FrameLayout.LayoutParams(MATCH, MATCH))
+            addView(home.panels, FrameLayout.LayoutParams(MATCH, MATCH))
+        }, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        box.addView(home.footer, lpMatchWrap(top = dp(10)))
+    }
+
+    private fun goHome(toNow: Boolean = false) {
+        val k = kids ?: return
+        atHome = true
+        if (store.home() == "calendar") setTab(0) else if (currentTab != 0) currentTab = 0
+        k.render(toNow)
+        showKidsPage()
+    }
+
+    /** Shows either the kids' panels or the open tab, and marks it in the menu. */
+    private fun showKidsPage() {
+        val k = kids ?: return
+        if (!::tabArea.isInitialized) return // still being built
+        val panels = atHome && store.home() != "calendar"
+        k.panels.visibility = if (panels) View.VISIBLE else View.GONE
+        tabArea.visibility = if (panels) View.GONE else View.VISIBLE
+        k.showMenu(if (atHome) -1 else currentTab)
+        refreshFocusables()
+    }
+
+    private fun showAddMenu() = addMenu.show("What would you like to add?", listOfNotNull(
+        "Event" to { requirePin { showAddOverlay(Calendar.getInstance()) } },
+        if (store.featureEnabled("chores")) "Chore" to { requirePin { showChoreOverlay() } } else null,
+        if (store.featureEnabled("routines", default = false)) "Routine" to { requirePin { showRoutineOverlay() } } else null,
+        if (store.featureEnabled("lists")) "Something for a list" to { atHome = false; setTab(2) } else null,
+        "Timer" to { timers.openNew() }))
 
     /** Fire the celebration burst centered on a just-completed chore card. */
     private fun celebrateAt(anchor: View, goalReached: Boolean) {
@@ -1563,6 +1652,7 @@ class BoardController(private val baseCtx: Context) {
         closeOverlays()
         if (currentTab != 0) setTab(0)
         setView(store.defaultView())
+        goHome(toNow = true)
     }
 
     private fun buildSidebar(): View {
@@ -1951,6 +2041,7 @@ class BoardController(private val baseCtx: Context) {
             3 -> mealsTab.render()
             4 -> routinesTab.render()
         }
+        showKidsPage()
         refreshFocusables()
     }
 
@@ -2136,6 +2227,25 @@ class BoardController(private val baseCtx: Context) {
         })
         sizeRow.addView(sizeLabel, LinearLayout.LayoutParams(dp(52), WRAP))
         card.addView(sizeRow, lpMatchWrap(top = dp(12)))
+        card.addView(TextView(ctx).apply {
+            text = "Home screen: ${ConfigStore.HOMES.first { it.first == store.home() }.second}  ▸"
+            textSize = 15f
+            setTextColor(INK)
+            gravity = Gravity.CENTER
+            minimumHeight = dp(48)
+            background = rounded(PILL, 24)
+            setPadding(dp(18), 0, dp(18), 0)
+            setOnClickListener {
+                settingsOverlay.visibility = View.GONE
+                addMenu.show("What should Home show?", ConfigStore.HOMES.map { (id, name) ->
+                    (if (id == store.home()) "✓ $name" else name) to {
+                        store.setHome(id)
+                        text = "Home screen: $name  ▸"
+                        App.instance.notifyConfigChanged()
+                    }
+                })
+            }
+        }, lpMatchWrap(top = dp(10)))
 
         val buttons = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         buttons.addView(navButton("Sync now") {
@@ -2515,10 +2625,12 @@ class BoardController(private val baseCtx: Context) {
     }
 
     private fun showSettingsOverlay() {
-        overlayVersion.text = AppVersion.line(ctx)
+        // The kids' home has no sidebar to show sync problems in.
+        fun line() = (if (kids == null) "" else "$statusLine\n") + AppVersion.line(ctx)
+        overlayVersion.text = line()
         Thread {
             AppVersion.refresh()
-            handler.post { overlayVersion.text = AppVersion.line(ctx) }
+            handler.post { overlayVersion.text = line() }
         }.start()
         settingsOverlay.visibility = View.VISIBLE
         refreshSetupCodes()
@@ -2928,6 +3040,7 @@ class BoardController(private val baseCtx: Context) {
         renderLegend()
         statusText.text = statusLine
         updateEmptyState()
+        kids?.tick()
     }
 
     // Cached: this runs every second, 24/7 — building two SimpleDateFormats
@@ -2950,6 +3063,7 @@ class BoardController(private val baseCtx: Context) {
         val time = clockFmt!!.format(now.time)
         if (clockText.text?.toString() != time) {
             clockText.text = time
+            kids?.tick()
             refreshSetupCodes() // once a minute: the pairing code expires while it's on screen
         }
         val date = dateFmt.format(now.time)

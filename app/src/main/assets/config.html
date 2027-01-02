@@ -641,7 +641,17 @@
       <option value="2">Monday</option>
       <option value="7">Saturday</option>
     </select>
-    <label for="defaultView" style="margin-top:10px;">Board opens on</label>
+    <label for="homeShows" style="margin-top:10px;">Home screen</label>
+    <select id="homeShows" style="width:100%;" onchange="saveLayout()">
+      <option value="classic">Classic board</option>
+      <option value="both">Kids: chores and routines</option>
+      <option value="chores">Kids: chores only</option>
+      <option value="routines">Kids: routines only</option>
+      <option value="lists">Lists</option>
+      <option value="calendar">Calendar with the kids' menu</option>
+    </select>
+    <div style="font-size:13px;color:#737983;margin-top:4px;">The kids' home gives each child a big panel of jobs to tap. They earn points, stickers and hidden gems.</div>
+    <label for="defaultView" style="margin-top:10px;">Calendar opens on</label>
     <select id="defaultView" style="width:100%;" onchange="saveLayout()">
       <option value="1">Week</option>
       <option value="2">Month</option>
@@ -2813,6 +2823,7 @@ async function loadLayout(){
     const l = await call('/api/layout');
     document.getElementById('weekStart').value = l.weekStart;
     document.getElementById('defaultView').value = l.defaultView;
+    document.getElementById('homeShows').value = l.home;
     document.getElementById('orientation').value = l.orientation;
     document.getElementById('orientSwap').checked = !!l.orientationSwap;
     document.getElementById('theme').value = l.theme;
@@ -2829,6 +2840,7 @@ async function saveLayout(){
   const body = {
     weekStart: parseInt(document.getElementById('weekStart').value),
     defaultView: parseInt(document.getElementById('defaultView').value),
+    home: document.getElementById('homeShows').value || undefined,
     orientation: document.getElementById('orientation').value,
     orientationSwap: document.getElementById('orientSwap').checked,
     theme: document.getElementById('theme').value

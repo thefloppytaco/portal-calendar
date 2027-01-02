@@ -16,15 +16,15 @@ object TaskHistory {
     const val FILE = "task_history.json"
     private const val KEEP_DAYS = 30L
 
-    /** [by] is the "HH:mm" it should be finished, or "". [at] is 0 if it was ticked before times were kept. */
+    /** [by] is the "HH:mm" it should be finished, or "". [at] is 0 if it was ticked before times were kept. [part] is from [DayParts]. */
     data class Task(val kind: String, val id: String, val title: String, val icon: String, val memberId: String,
-                    val by: String, val done: Boolean, val at: Long) {
+                    val by: String, val done: Boolean, val at: Long, val part: String = "") {
         fun json(): JSONObject = JSONObject().put("kind", kind).put("id", id).put("title", title).put("icon", icon)
-            .put("memberId", memberId).put("by", by).put("done", done).put("at", at)
+            .put("memberId", memberId).put("by", by).put("done", done).put("at", at).put("part", part)
 
         companion object {
             fun of(o: JSONObject) = Task(o.optString("kind"), o.optString("id"), o.optString("title"), o.optString("icon"),
-                o.optString("memberId"), o.optString("by"), o.optBoolean("done"), o.optLong("at"))
+                o.optString("memberId"), o.optString("by"), o.optBoolean("done"), o.optLong("at"), o.optString("part"))
         }
     }
 
@@ -85,13 +85,14 @@ object TaskHistory {
         val whose = Chores.turnResolver(ctx)
         val choreTicks = Chores.ticks(ctx, "$date")
         val routineTicks = Routines.ticks(ctx, "$date")
-        fun task(kind: String, o: JSONObject, member: String, by: String, ticks: Map<String, Long>): Task {
+        fun task(kind: String, o: JSONObject, member: String, by: String, part: String, ticks: Map<String, Long>): Task {
             val id = o.optString("id")
-            return Task(kind, id, o.optString("title"), o.optString("icon"), member, by, id in ticks, ticks[id] ?: 0)
+            return Task(kind, id, o.optString("title"), o.optString("icon"), member, by, id in ticks, ticks[id] ?: 0, part)
         }
         return (if (settings.choresTab(ctx)) JSONObject(chores).getJSONArray("chores").objects() else emptyList())
             .filter { Chores.isDueOn(it, "$date", weekday) }
-            .map { task("chore", it, whose(it, "$date"), it.optString("alarmEnd"), choreTicks) } +
+            .map { task("chore", it, whose(it, "$date"), it.optString("alarmEnd"),
+                DayParts.ofChore(it.optString("alarmStart"), it.optString("alarmEnd")), choreTicks) } +
             (if (settings.routinesTab(ctx)) JSONObject(routines).getJSONArray("items").objects() else emptyList())
                 .filter { Routines.isDueOn(it, "$date", weekday) }
                 .map {
@@ -101,7 +102,7 @@ object TaskHistory {
                         // The times only mean something to a family that uses them.
                         settings.routines && section in EventAlarmSettings.SECTIONS -> settings.time(section + "End", weekday)
                         else -> ""
-                    }, routineTicks)
+                    }, DayParts.ofRoutine(section, it.optString("start")), routineTicks)
                 }
     }
 
