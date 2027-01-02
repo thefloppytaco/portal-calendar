@@ -152,26 +152,25 @@ object Routines {
         return statusJson(ctx)
     }
 
-    /**
-     * Changes item [id], and gives it to everyone in [people]. Someone who already has the same
-     * item gets theirs changed instead of a second one. Changed items keep their place and id,
-     * so today's ticks stay. [make] builds the item for an id and a person.
-     */
-    internal fun edit(arr: JSONArray, id: String, people: List<String>, make: (String, String) -> JSONObject) {
+    /** Changes item [id] for everyone in [people]. Changed items keep their place and id, so today's ticks stay. */
+    private fun edit(arr: JSONArray, id: String, people: List<String>, make: (String, String) -> JSONObject) {
         val all = (0 until arr.length()).map { arr.getJSONObject(it) }
-        val at = all.indexOfFirst { it.optString("id") == id }
-        require(at >= 0) { "that item was removed" }
-        val old = all[at]
-        fun same(c: JSONObject) = c !== old && c.optString("section", "morning") == old.optString("section", "morning") &&
-            c.optString("title").equals(old.optString("title"), ignoreCase = true) &&
-            c.optString("start") == old.optString("start")
-        val owner = old.optString("memberId").takeIf { it in people } ?: people.first()
-        arr.put(at, make(id, owner))
-        for (who in people - owner) {
-            val theirs = all.indexOfFirst { same(it) && it.optString("memberId") == who }
-            if (theirs >= 0) arr.put(theirs, make(all[theirs].getString("id"), who))
-            else arr.put(make(UUID.randomUUID().toString(), who))
+        val old = all.firstOrNull { it.optString("id") == id } ?: throw IllegalArgumentException("that item was removed")
+        fun key(c: JSONObject) = listOf(c.optString("title").lowercase(), c.optString("section", "morning"), c.optString("start"))
+        val theirs = all.filter { it !== old && key(it) == key(old) }.associate { it.optString("memberId") to it.getString("id") }
+        for ((who, itemId) in share(id, old.optString("memberId"), people, theirs)) {
+            val at = all.indexOfFirst { it.optString("id") == itemId }
+            if (at >= 0) arr.put(at, make(itemId!!, who)) else arr.put(make(UUID.randomUUID().toString(), who))
         }
+    }
+
+    /**
+     * The item each of [people] has changed when [owner]'s item [id] is, or null for a new one.
+     * [theirs] is who already has the same item, so nobody ends up with it twice.
+     */
+    internal fun share(id: String, owner: String, people: List<String>, theirs: Map<String, String>): Map<String, String?> {
+        val keeps = if (owner in people) owner else people.first()
+        return people.associateWith { if (it == keeps) id else theirs[it] }
     }
 
     /** The item [action] describes; throws if it has no name or a wrong time. */
