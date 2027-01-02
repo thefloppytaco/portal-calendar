@@ -44,6 +44,12 @@ object Members {
         }
     }
 
+    /** For the board's own PIN pad only, never over HTTP. */
+    fun pin(ctx: Context, id: String): String = Data.readArray(ctx, FILE).let { arr ->
+        (0 until arr.length()).map { arr.getJSONObject(it) }
+            .firstOrNull { it.optString("id") == id }?.optString("pin").orEmpty()
+    }
+
     fun byId(ctx: Context, id: String?): Member? = all(ctx).find { it.id == id }
 
     fun json(ctx: Context): String {

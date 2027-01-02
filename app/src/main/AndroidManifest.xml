@@ -13,6 +13,9 @@
          photo frame has stolen the screen and take it back. -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
+    <!-- Optional: lets the event alarm's Stop screen open over other apps on Android 10
+         (see EventAlarm). The alarm sounds without it. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Optional: tap-to-talk voice commands (audio transcribed by the user's Gemini key). -->
@@ -40,6 +43,27 @@
 
         <service
             android:name=".KeepAliveService"
+            android:exported="false" />
+
+        <service
+            android:name=".EventAlarmService"
+            android:exported="false" />
+
+        <activity
+            android:name=".EventAlarmActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:screenOrientation="behind"
+            android:configChanges="orientation|screenSize|keyboard|keyboardHidden|uiMode" />
+
+        <receiver
+            android:name=".EventAlarmReceiver"
+            android:exported="false" />
+
+        <service
+            android:name=".BackupJob"
+            android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="false" />
 
         <receiver

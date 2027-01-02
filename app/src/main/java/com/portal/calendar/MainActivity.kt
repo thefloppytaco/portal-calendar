@@ -225,6 +225,7 @@ class MainActivity : Activity() {
         latchNaturalOrientation(resources.configuration.orientation)
         updateSensorListener()
         armScreenPolicy() // re-arm after waking back from the screensaver
+        EventAlarmActivity.showIfRinging(this)
     }
 
     override fun onPause() {

@@ -6,10 +6,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.ZoneId
 import java.util.Locale
-import java.util.TimeZone
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -102,25 +100,11 @@ class CalDavClient(private val server: String, private val user: String, passwor
 
     /** Creates a VEVENT in the given calendar collection; returns its UID. */
     fun addEvent(target: String, title: String,
-                 startMillis: Long, endMillis: Long, allDay: Boolean): String {
+                 startMillis: Long, endMillis: Long, allDay: Boolean,
+                 repeat: IcsText.Repeat = IcsText.Repeat.NEVER): String {
         val uid = UUID.randomUUID().toString().uppercase(Locale.US)
-        val utc = SimpleDateFormat("yyyyMMdd'T'HHmmss'Z'", Locale.US)
-            .apply { timeZone = TimeZone.getTimeZone("UTC") }
-        val dateOnly = SimpleDateFormat("yyyyMMdd", Locale.US)
-        val body = buildString {
-            append("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Portal Family Calendar//EN\r\n")
-            append("BEGIN:VEVENT\r\nUID:").append(uid).append("\r\n")
-            append("DTSTAMP:").append(utc.format(Date())).append("\r\n")
-            append("SUMMARY:").append(escape(title)).append("\r\n")
-            if (allDay) {
-                append("DTSTART;VALUE=DATE:").append(dateOnly.format(Date(startMillis))).append("\r\n")
-                append("DTEND;VALUE=DATE:").append(dateOnly.format(Date(endMillis))).append("\r\n")
-            } else {
-                append("DTSTART:").append(utc.format(Date(startMillis))).append("\r\n")
-                append("DTEND:").append(utc.format(Date(endMillis))).append("\r\n")
-            }
-            append("END:VEVENT\r\nEND:VCALENDAR\r\n")
-        }
+        val body = IcsText.newEvent(uid, title, IcsText.Timing(startMillis, endMillis, allDay), repeat,
+            ZoneId.systemDefault(), System.currentTimeMillis())
         val url = CalDavXml.resolve(server, target).trimEnd('/') + "/" + uid + ".ics"
         val req = Request.Builder().url(url)
             .header("Authorization", auth)
@@ -181,6 +165,51 @@ class CalDavClient(private val server: String, private val user: String, passwor
         return false
     }
 
+    /**
+     * Renames the event with this UID if [title] is given and moves it if [timing] is. Returns
+     * false if none of [calendarHrefs] has it, and throws if one of them couldn't be searched. The stored text is edited rather than rebuilt, and only
+     * written back if nobody else changed it in between.
+     */
+    fun editByUid(calendarHrefs: List<String>, uid: String, title: String?, oldTitle: String,
+                  timing: IcsText.Timing?): Boolean {
+        var problem: String? = null
+        for (calHref in calendarHrefs) {
+            val hrefs = try {
+                hrefsByUid(calHref, uid) { r ->
+                    checkAuth(r)
+                    if (r.code != 404 && r.code != 410) problem = "${serverName()} error HTTP ${r.code}"
+                }
+            } catch (e: RedirectedException) {
+                problem = REDIRECTED
+                emptyList()
+            }
+            for (href in hrefs) {
+                val url = CalDavXml.resolve(calHref, href)
+                // Compressing proxies change the ETag, and then If-Match can't work.
+                val get = Request.Builder().url(url).header("Authorization", auth)
+                    .header("Accept-Encoding", "identity").build()
+                val (etag, text) = execute(get, follow = false) {
+                    if (it.code !in 200..299) throw IllegalArgumentException("${serverName()} error HTTP ${it.code}")
+                    it.header("ETag") to (it.body?.string() ?: "")
+                }
+                val body = IcsText.edit(text, title, oldTitle, timing, ZoneId.systemDefault(), System.currentTimeMillis())
+                val put = Request.Builder().url(url).header("Authorization", auth)
+                    .apply { if (etag != null && !etag.startsWith("W/")) header("If-Match", etag) }
+                    .put(body.toRequestBody(ICS)).build()
+                val code = execute(put, follow = false) { it.code }
+                when {
+                    code in 200..299 -> return true
+                    isRedirect(code) -> throw IllegalArgumentException(REDIRECTED)
+                    code == 412 -> throw IllegalArgumentException("someone else just changed this event, so try again")
+                    code == 403 -> throw IllegalArgumentException("that calendar is read-only")
+                    else -> throw IllegalArgumentException("${serverName()} refused the change (HTTP $code)")
+                }
+            }
+        }
+        problem?.let { throw IllegalArgumentException(it) }
+        return false
+    }
+
     private enum class Deleted { YES, NO, REDIRECTED }
 
     private class RedirectedException : Exception()
@@ -204,7 +233,7 @@ class CalDavClient(private val server: String, private val user: String, passwor
      * so it only narrows the search: calendar-data is requested too and each candidate's
      * UID is compared exactly, to never delete a different event.
      */
-    private fun hrefsByUid(calUrl: String, uid: String): List<String> {
+    private fun hrefsByUid(calUrl: String, uid: String, onError: (Reply) -> Unit = {}): List<String> {
         val body = """<?xml version="1.0" encoding="utf-8"?>
             <c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
             <d:prop><d:getetag/><c:calendar-data/></d:prop>
@@ -213,7 +242,7 @@ class CalDavClient(private val server: String, private val user: String, passwor
             </c:comp-filter></c:comp-filter></c:filter></c:calendar-query>""".trimIndent()
         val r = request("REPORT", calUrl, 1, body)
         if (r.redirected) throw RedirectedException()
-        if (!r.ok) return emptyList()
+        if (!r.ok) { onError(r); return emptyList() }
         return CalDavXml.hrefsWithExactUid(r.body, uid)
     }
 
@@ -256,9 +285,6 @@ class CalDavClient(private val server: String, private val user: String, passwor
 
     private fun xmlEscape(s: String): String =
         s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-    private fun escape(s: String): String = s
-        .replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
 
     /** Same encoding as android.net.Uri.encode: keep A-Za-z0-9 and _-!.~'()*, percent-encode the rest as UTF-8. */
     private fun encodeSegment(s: String): String {
