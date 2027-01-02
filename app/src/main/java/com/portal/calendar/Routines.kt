@@ -111,13 +111,12 @@ object Routines {
                 Data.mutate(ctx, FILE) { arr -> items.forEach { arr.put(it) } }
             }
             "editItem" -> {
-                // Keeps its place and id, so today's tick stays.
-                val id = action.getString("itemId")
-                val changed = item(action, id, action.optString("memberId"))
+                val ids = action.optJSONArray("memberIds")
+                val people = if (ids != null && ids.length() > 0)
+                    (0 until ids.length()).map { ids.optString(it) }.distinct()
+                else listOf(action.optString("memberId"))
                 Data.mutate(ctx, FILE) { arr ->
-                    val at = (0 until arr.length()).firstOrNull { arr.getJSONObject(it).optString("id") == id }
-                        ?: throw IllegalArgumentException("that item was removed")
-                    arr.put(at, changed)
+                    edit(arr, action.getString("itemId"), people) { id, who -> item(action, id, who) }
                 }
             }
             "deleteItem" -> {
@@ -151,6 +150,28 @@ object Routines {
         FamilySync.pushIfSpoke(ctx, "routines", action.toString())
         App.instance.notifyDataChanged()
         return statusJson(ctx)
+    }
+
+    /**
+     * Changes item [id], and gives it to everyone in [people]. Someone who already has the same
+     * item gets theirs changed instead of a second one. Changed items keep their place and id,
+     * so today's ticks stay. [make] builds the item for an id and a person.
+     */
+    internal fun edit(arr: JSONArray, id: String, people: List<String>, make: (String, String) -> JSONObject) {
+        val all = (0 until arr.length()).map { arr.getJSONObject(it) }
+        val at = all.indexOfFirst { it.optString("id") == id }
+        require(at >= 0) { "that item was removed" }
+        val old = all[at]
+        fun same(c: JSONObject) = c !== old && c.optString("section", "morning") == old.optString("section", "morning") &&
+            c.optString("title").equals(old.optString("title"), ignoreCase = true) &&
+            c.optString("start") == old.optString("start")
+        val owner = old.optString("memberId").takeIf { it in people } ?: people.first()
+        arr.put(at, make(id, owner))
+        for (who in people - owner) {
+            val theirs = all.indexOfFirst { same(it) && it.optString("memberId") == who }
+            if (theirs >= 0) arr.put(theirs, make(all[theirs].getString("id"), who))
+            else arr.put(make(UUID.randomUUID().toString(), who))
+        }
     }
 
     /** The item [action] describes; throws if it has no name or a wrong time. */
